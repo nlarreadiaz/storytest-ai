@@ -20,9 +20,31 @@ export async function explorePage(url: string): Promise<PageSnapshot> {
 
     const title = await page.title();
 
-    // TODO(punto 3): recoger los elementos interactivos
     const elements: PageSnapshot["elements"] = [];
 
+    // Todos los elementos con los que un usuario puede interactuar
+    const found = await page
+      .locator("button, a, input, select, textarea, [role]")
+      .all();
+
+    for (const el of found.slice(0, 80)) {
+      if (!(await el.isVisible())) continue; // ignorar los ocultos
+
+      const tag = await el.evaluate((node) => node.tagName.toLowerCase());
+      const dataTest = await el.getAttribute("data-test");
+      const placeholder = await el.getAttribute("placeholder");
+      const ariaLabel = await el.getAttribute("aria-label");
+      const text = (await el.innerText()).trim();
+
+      const name = ariaLabel || placeholder || text || dataTest || "";
+
+      elements.push({
+        role: tag,
+        name,
+        // TODO(punto 4): elegir el mejor locator
+        locator: dataTest ? `[data-test="${dataTest}"]` : tag,
+      });
+    }
     return { url: page.url(), title, elements };
   } finally {
     await browser.close();
