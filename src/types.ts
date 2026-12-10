@@ -25,10 +25,11 @@ export interface PageSnapshot {
   elements: PageElement[];
 }
 
-/** Un archivo .spec.ts generado por la IA. */
 export interface GeneratedTest {
   fileName: string;
   code: string;
+  /** Tokens consumidos en la llamada (para medir coste). */
+  usage?: { inputTokens: number; outputTokens: number };
 }
 
 export type TestStatus = "passed" | "failed" | "skipped" | "timedOut";
