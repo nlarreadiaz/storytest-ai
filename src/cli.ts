@@ -1,0 +1,49 @@
+#!/usr/bin/env node
+import { readFile } from "node:fs/promises";
+import { Command } from "commander";
+import { loadConfig } from "./config.js";
+import { explorePage } from "./agent/explorer.js";
+import { generateTest } from "./agent/generator.js";
+import { runGeneratedTest } from "./runner/runner.js";
+import { renderMarkdownReport } from "./report/report.js";
+import type { RunReport } from "./types.js";
+
+const program = new Command();
+
+program
+  .name("storytest")
+  .description("Genera y ejecuta tests de Playwright a partir de una historia de usuario")
+  .version("0.1.0");
+
+program
+  .command("run")
+  .description("Explora la URL, genera tests con Claude, los ejecuta y crea un informe")
+  .requiredOption("-u, --url <url>", "URL de la página a probar")
+  .requiredOption("-s, --story <file>", "Archivo .md con la historia de usuario")
+  .action(async (opts: { url: string; story: string }) => {
+    const config = loadConfig();
+    const story = await readFile(opts.story, "utf8");
+    const runId = new Date().toISOString().replace(/[:.]/g, "-");
+
+    console.log(`▶ Explorando ${opts.url}...`);
+    const snapshot = await explorePage(opts.url);
+
+    console.log(`▶ Generando tests con ${config.model}...`);
+    const test = await generateTest(config, story, snapshot);
+
+    console.log("▶ Ejecutando tests...");
+    const results = await runGeneratedTest(config, runId, test);
+
+    const report: RunReport = {
+      runId,
+      input: { url: opts.url, story },
+      startedAt: new Date().toISOString(),
+      results,
+    };
+    console.log(renderMarkdownReport(report));
+  });
+
+program.parseAsync().catch((err: unknown) => {
+  console.error(`✖ ${err instanceof Error ? err.message : String(err)}`);
+  process.exit(1);
+});

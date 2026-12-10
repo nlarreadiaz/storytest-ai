@@ -1,0 +1,44 @@
+{
+  "name": "storytest-ai",
+  "version": "0.1.0",
+  "description": "Agente de QA con IA: recibe una URL y una historia de usuario, genera tests de Playwright con Claude, los ejecuta y entrega un informe.",
+  "type": "module",
+  "bin": {
+    "storytest": "dist/cli.js"
+  },
+  "scripts": {
+    "dev": "tsx src/cli.ts",
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "vitest run",
+    "test:watch": "vitest",
+    "lint": "tsc -p tsconfig.json --noEmit",
+    "browsers": "playwright install chromium"
+  },
+  "keywords": [
+    "qa",
+    "playwright",
+    "ai",
+    "claude",
+    "test-automation",
+    "typescript"
+  ],
+  "author": "Néstor Larrea Díaz",
+  "license": "MIT",
+  "engines": {
+    "node": ">=20"
+  },
+  "dependencies": {
+    "@anthropic-ai/sdk": "^1.19.0",
+    "@playwright/test": "^1.65.2",
+    "commander": "^15.1.0",
+    "dotenv": "^18.0.10",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^26.6.11",
+    "tsx": "^4.23.15",
+    "typescript": "^7.0.2",
+    "vitest": "^5.1.2"
+  }
+}
