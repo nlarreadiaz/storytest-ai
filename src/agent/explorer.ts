@@ -24,7 +24,8 @@ export async function explorePage(url: string): Promise<PageSnapshot> {
 
     // Todos los elementos con los que un usuario puede interactuar
     const found = await page
-      .locator("button, a, input, select, textarea, [role]")
+      .locator(
+        "button, a, input, select, textarea, [role=button], [role=link], [role=checkbox], [role=tab], [role=menuitem]",)      
       .all();
 
     for (const el of found.slice(0, 80)) {
@@ -36,12 +37,16 @@ export async function explorePage(url: string): Promise<PageSnapshot> {
       const ariaLabel = await el.getAttribute("aria-label");
       const text = (await el.innerText()).trim();
 
-      const name = ariaLabel || placeholder || text || dataTest || "";
+      const type = await el.getAttribute("type");
+      const value = await el.getAttribute("value");
+      const isButton = tag === "button" || type === "submit" || type === "button";
+
+      const name =
+        ariaLabel || placeholder || text || (isButton ? value : null) || dataTest || "";
 
       elements.push({
-        role: tag,
+        role: isButton ? "button" : tag === "input" ? `input:${type ?? "text"}` : tag,
         name,
-        // TODO(punto 4): elegir el mejor locator
         locator: dataTest ? `[data-test="${dataTest}"]` : tag,
       });
     }
