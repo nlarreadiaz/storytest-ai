@@ -1,5 +1,5 @@
 import type { PageSnapshot } from "../types.js";
-
+import { chromium } from "@playwright/test";
 /**
  * Paso 1 del pipeline: abrir la URL con Playwright y resumir la página.
  *
@@ -13,8 +13,20 @@ import type { PageSnapshot } from "../types.js";
  *  - Limitar a ~80 elementos para no gastar tokens de más.
  */
 export async function explorePage(url: string): Promise<PageSnapshot> {
-  // TODO(día 1): implementar con Playwright
-  throw new Error(`explorePage aún no implementado (url: ${url})`);
+  const browser = await chromium.launch({ headless: true });
+  try {
+    const page = await browser.newPage();
+    await page.goto(url, { waitUntil: "load" });
+
+    const title = await page.title();
+
+    // TODO(punto 3): recoger los elementos interactivos
+    const elements: PageSnapshot["elements"] = [];
+
+    return { url: page.url(), title, elements };
+  } finally {
+    await browser.close();
+  }
 }
 
 /** Convierte el snapshot en texto compacto para el prompt. Ya funciona y tiene tests. */

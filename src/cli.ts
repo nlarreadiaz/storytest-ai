@@ -2,7 +2,7 @@
 import { readFile } from "node:fs/promises";
 import { Command } from "commander";
 import { loadConfig } from "./config.js";
-import { explorePage } from "./agent/explorer.js";
+import { explorePage, snapshotToPrompt } from "./agent/explorer.js";
 import { generateTest } from "./agent/generator.js";
 import { runGeneratedTest } from "./runner/runner.js";
 import { renderMarkdownReport } from "./report/report.js";
@@ -42,7 +42,14 @@ program
     };
     console.log(renderMarkdownReport(report));
   });
-
+program
+  .command("explore")
+  .description("Abre la URL y muestra los elementos interactivos detectados")
+  .requiredOption("-u, --url <url>", "URL de la página a explorar")
+  .action(async (opts: { url: string }) => {
+    const snapshot = await explorePage(opts.url);
+    console.log(snapshotToPrompt(snapshot));
+  });
 program.parseAsync().catch((err: unknown) => {
   console.error(`✖ ${err instanceof Error ? err.message : String(err)}`);
   process.exit(1);
