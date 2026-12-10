@@ -48,11 +48,14 @@ export async function explorePage(url: string): Promise<PageSnapshot> {
       const type = await el.getAttribute("type");
       const value = await el.getAttribute("value");
       const text = (await el.innerText()).trim();
+      const label = await el.evaluate(
+        (n) => (n as HTMLInputElement).labels?.[0]?.innerText.trim() ?? "",
+      );
 
       const isButton = tag === "button" || type === "submit" || type === "button";
       const role = isButton ? "button" : tag === "input" ? `input:${type ?? "text"}` : tag;
       const name =
-        ariaLabel || placeholder || text || (isButton ? value : null) || dataTest || "";
+        ariaLabel || label || text || (isButton ? value : null) || dataTest || "";
 
       elements.push({
         role,
