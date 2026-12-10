@@ -1,9 +1,30 @@
 import { describe, expect, it } from "vitest";
 import { extractCodeBlock } from "../../src/agent/generator.js";
-import { snapshotToPrompt } from "../../src/agent/explorer.js";
+import { chooseLocator, snapshotToPrompt } from "../../src/agent/explorer.js";
 import { renderMarkdownReport } from "../../src/report/report.js";
 import { loadConfig } from "../../src/config.js";
 
+
+
+describe("chooseLocator", () => {
+  it("prioriza data-test sobre todo lo demás", () => {
+    expect(
+      chooseLocator({ dataTest: "login", id: "btn", role: "button", name: "Login" }),
+    ).toBe('[data-test="login"]');
+  });
+
+  it("usa el id si no hay data-test", () => {
+    // TODO: escríbelo tú
+  });
+
+  it("usa getByRole para un botón con nombre", () => {
+    // TODO: escríbelo tú
+  });
+
+  it("usa getByPlaceholder para password (no tiene rol ARIA)", () => {
+    // TODO: escríbelo tú
+  });
+});
 describe("extractCodeBlock", () => {
   it("extrae el código de un bloque ```ts", () => {
     const text = "Aquí tienes:\n```ts\nconst a = 1;\n```\nSuerte";
