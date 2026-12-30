@@ -4,7 +4,7 @@
 
 ![CI](https://github.com/nlarreadiaz/storytest-ai/actions/workflows/ci.yml/badge.svg)
 
-<!-- TODO: GIF de `npm run storytest -- run ...` aquí -->
+![Demo de StoryTest AI](docs/demo.gif)
 
 ## Qué hace
 
