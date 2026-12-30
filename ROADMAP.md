@@ -1,44 +1,47 @@
 # Roadmap — StoryTest AI
 
-## ✅ Semana 1 — MVP de punta a punta (v0.1)
+## ✅ v0.1 — End-to-end MVP
 
-- ✅ Repo, estructura, CI y tests unitarios
-- ✅ `explorePage()`: elementos interactivos con el mejor locator (`data-test` > `id` > rol > placeholder, `<label>` asociado)
-- ✅ `generateTest()`: llamada a Claude
-- ✅ `runGeneratedTest()`: Playwright con reporter JSON, capturas y trazas de los fallos
-- ✅ Informe Markdown en `runs/<id>/report.md` y comando `exec` para probar gratis
+- ✅ Repo, structure, CI and unit tests
+- ✅ `explorePage()`: interactive elements with the best locator (`data-test` > `id` > role > placeholder, associated `<label>`)
+- ✅ `generateTest()`: Claude call
+- ✅ `runGeneratedTest()`: Playwright with JSON reporter, screenshots and traces of failures
+- ✅ Markdown report and `exec` command to try it for free
 
-## ✅ Semana 2 — Fiabilidad (v0.2)
+## ✅ v0.2 — Reliability, bug reports and Docker
 
-- ✅ **Salida estructurada:** structured outputs + esquemas zod (`write_test`, `write_bug_report`)
-- ✅ **Bucle de autocorrección:** reenvía a Claude los errores del propio test (máx. `STORYTEST_MAX_FIXES`)
-- ✅ **Clasificación de fallos:** error del test vs bug de la app (`src/agent/classify.ts`)
-- ✅ **Tests del pipeline completo** con `FakeLlm` y ejecutor falso, sin API
-- ✅ **Métricas:** intentos, cobertura por criterio, tokens y coste en el informe
+- ✅ **Structured output:** structured outputs + zod schemas (`write_test`, `write_bug_report`)
+- ✅ **Self-correction loop:** sends the test's own errors back to Claude (max `STORYTEST_MAX_FIXES`)
+- ✅ **Failure classification:** test error vs. app bug (`src/agent/classify.ts`)
+- ✅ **Full pipeline tests** with `FakeLlm` and a fake runner, no API needed
+- ✅ **Metrics:** attempts, coverage per criterion, tokens and cost in the report
+- ✅ Bug reports with vision from the failure screenshot
+- ✅ `--create-issue owner/repo`: one GitHub issue per bug (with `gh`)
+- ✅ HTML report with screenshots + `report.json`
+- ✅ Dockerfile on the official Playwright image
 
-## ✅ Semana 3 — Bug reports con IA + Docker (v0.2)
+## ✅ v1.0 — Ready to show
 
-- ✅ Bug report con visión a partir de la captura del fallo
-- ✅ `--create-issue owner/repo`: un issue de GitHub por bug (con `gh`)
-- ✅ Informe HTML con capturas + `report.json`
-- ✅ Dockerfile sobre la imagen oficial de Playwright
+- ✅ Tested with the real API: 4 stories, including one with real bugs (`problem_user`)
+- ✅ Benchmark in `docs/BENCHMARK.md`
+- ✅ `StoryTest` GitHub Actions workflow (manual, with URL and story)
+- ✅ `docs/ARCHITECTURE.md` with diagram, decisions and limitations
+- ✅ English by default, Spanish optional (`STORYTEST_LANG`), English README + `README.es.md`
+- ✅ Quiet Playwright output by default (`STORYTEST_VERBOSE=1` to see it)
+- ⏳ Final GIF in English
+- ⏳ `v1.0.0` release
 
-## Semana 4 — Presentable para entrevistas
+## Ideas for later
 
-- ✅ Workflow de GitHub Actions `StoryTest` (manual, con URL e historia)
-- ✅ `docs/ARCHITECTURE.md` con diagrama, decisiones y límites
-- ✅ **Probado con la API real:** 4 historias, incluida una con bugs reales (`problem_user`)
-- ✅ **Benchmark** en `docs/BENCHMARK.md`
-- ⏳ **GIF** de 30–60 s en el README
-- ✅ Release `v0.2.0` en GitHub (la `v1.0.0` cuando estén el README en inglés y el GIF)
-- ✅ Sección "Qué aprendí" en el README
-- ⏳ README en inglés con ejemplo real y limitaciones
+- Explore the screens reached after the first actions (multi-page snapshot).
+- Cheaper model for the fix rounds; measure the quality difference.
+- Run the benchmark several times per story and report averages.
 
-## Preguntas de entrevista que este proyecto te prepara para responder
+## Interview questions this project prepares you for
 
-- ¿Cómo evitas que la IA invente selectores? → snapshot de la página + prioridad de locators + lista cerrada en el prompt
-- ¿Cómo sabes si un fallo es del test o de la app? → `classify.ts` y sus límites
-- ¿Por qué structured outputs y no pedir el código en texto? → validación con zod, sin parsear markdown; y qué pasó cuando tool_choice no funcionó con la API real
-- ¿Cómo testeas algo que llama a una IA? → inyección de dependencias + `FakeLlm`
-- ¿Es seguro ejecutar código generado por IA? → Docker, webs de prueba
-- ¿Cuánto cuesta cada ejecución y cómo lo reducirías? → tokens por llamada, recortar snapshot y errores, modelo más barato para la corrección
+- How do you stop the AI from inventing selectors? → page snapshot + locator priority + closed list in the prompt
+- How do you know if a failure comes from the test or the app? → `classify.ts` and its limits
+- Why structured outputs instead of asking for code as text? → zod validation, no markdown parsing; and what happened when `tool_choice` did not work with the real API
+- How do you test code that calls an AI? → dependency injection + `FakeLlm`
+- Is it safe to run AI-generated code? → Docker, test sites
+- How much does each run cost and how would you reduce it? → tokens per call, trim the snapshot and errors, cheaper model for fixes

@@ -2,11 +2,11 @@ import { chromium } from "@playwright/test";
 import type { PageSnapshot } from "../types.js";
 
 /**
- * Paso 1 del pipeline: abrir la URL con Playwright y resumir la página
- * en una lista compacta de elementos interactivos para el prompt.
+ * Pipeline step 1: open the URL with Playwright and summarize the page
+ * as a compact list of interactive elements for the prompt.
  */
 
-/** Traducción de nuestros roles internos a roles ARIA de Playwright. */
+/** Maps our internal roles to Playwright ARIA roles. */
 const ARIA_ROLES: Record<string, string> = {
   button: "button",
   a: "link",
@@ -38,7 +38,7 @@ export async function explorePage(url: string): Promise<PageSnapshot> {
     const found = await page.locator(INTERACTIVE_SELECTOR).all();
 
     for (const el of found.slice(0, MAX_ELEMENTS)) {
-      if (!(await el.isVisible())) continue; // ignorar los ocultos
+      if (!(await el.isVisible())) continue; // skip hidden elements
 
       const tag = await el.evaluate((node) => node.tagName.toLowerCase());
       const dataTest = await el.getAttribute("data-test");
@@ -55,7 +55,7 @@ export async function explorePage(url: string): Promise<PageSnapshot> {
       const isButton = tag === "button" || type === "submit" || type === "button";
       const role = isButton ? "button" : tag === "input" ? `input:${type ?? "text"}` : tag;
       const name =
-        ariaLabel || label || text || (isButton ? value : null) || dataTest || "";
+        ariaLabel || label || placeholder || text || (isButton ? value : null) || dataTest || "";
 
       elements.push({
         role,
@@ -71,12 +71,12 @@ export async function explorePage(url: string): Promise<PageSnapshot> {
 }
 
 /**
- * Elige el locator más robusto para un elemento. Prioridad:
- *  1. data-test     -> [data-test="..."]
- *  2. id            -> #id
- *  3. rol + nombre  -> getByRole('button', { name: 'Login' })
- *  4. solo nombre   -> getByPlaceholder('...')  (p. ej. password, sin rol ARIA)
- *  5. nada          -> el tag
+ * Picks the most robust locator for an element. Priority:
+ *  1. data-test    -> [data-test="..."]
+ *  2. id           -> #id
+ *  3. role + name  -> getByRole('button', { name: 'Login' })
+ *  4. name only    -> getByPlaceholder('...')  (e.g. password fields have no ARIA role)
+ *  5. nothing      -> the tag
  */
 export function chooseLocator(info: {
   dataTest: string | null;
@@ -95,15 +95,15 @@ export function chooseLocator(info: {
   return info.role;
 }
 
-/** Convierte el snapshot en texto compacto para el prompt. */
+/** Turns the snapshot into compact text for the prompt. */
 export function snapshotToPrompt(snapshot: PageSnapshot): string {
   const lines = snapshot.elements.map(
     (e, i) => `${i + 1}. [${e.role}] "${e.name}" -> ${e.locator}`,
   );
   return [
     `URL: ${snapshot.url}`,
-    `Título: ${snapshot.title}`,
-    `Elementos interactivos (${snapshot.elements.length}):`,
+    `Title: ${snapshot.title}`,
+    `Interactive elements (${snapshot.elements.length}):`,
     ...lines,
   ].join("\n");
 }

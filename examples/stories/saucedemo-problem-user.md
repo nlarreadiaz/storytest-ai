@@ -1,11 +1,11 @@
-Como cliente de Swag Labs que ha iniciado sesión con el usuario `problem_user` (contraseña `secret_sauce`)
-quiero ver y ordenar el catálogo y añadir productos al carrito
-para poder comprar lo que necesito.
+As a Swag Labs customer logged in as `problem_user` (password `secret_sauce`)
+I want to browse and sort the catalog and add products to the cart
+so that I can buy what I need.
 
-Nota: `problem_user` es un usuario de prueba de Swag Labs con fallos intencionados.
-Esta historia sirve para comprobar que StoryTest AI detecta bugs reales y redacta los bug reports.
+Note: `problem_user` is a Swag Labs test user with intentional bugs.
+This story shows StoryTest AI detecting real bugs and writing the bug reports.
 
-Criterios de aceptación:
-1. Al pulsar "Add to cart" en "Sauce Labs Bolt T-Shirt", el icono del carrito muestra 1.
-2. Al ordenar por "Price (low to high)", el primer producto de la lista es el más barato ("Sauce Labs Onesie", $7.99).
-3. Cada producto muestra su propia imagen: las imágenes de "Sauce Labs Backpack" y "Sauce Labs Bike Light" son distintas.
+Acceptance criteria:
+1. Clicking "Add to cart" on "Sauce Labs Bolt T-Shirt" makes the cart icon show 1.
+2. Sorting by "Price (low to high)" puts the cheapest product first ("Sauce Labs Onesie", $7.99).
+3. Each product shows its own image: the images of "Sauce Labs Backpack" and "Sauce Labs Bike Light" are different.

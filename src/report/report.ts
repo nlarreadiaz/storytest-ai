@@ -1,6 +1,7 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { renderBugMarkdown } from "../agent/bug-report.js";
+import { t } from "../i18n.js";
 import type { RunReport, TestResult, Usage } from "../types.js";
 
 const ICON: Record<string, string> = {
@@ -10,15 +11,10 @@ const ICON: Record<string, string> = {
   timedOut: "⏱️",
 };
 
-const KIND_LABEL: Record<string, string> = {
-  "app-bug": "bug de la app",
-  "test-error": "error del test (sin resolver)",
-};
-
-/** Precios de Sonnet 5.5 en $ por millón de tokens (entrada, salida). */
+/** Sonnet 5.5 prices in $ per million tokens (input, output). */
 const PRICE_PER_MTOK = { input: 2, output: 10 };
 
-/** Coste aproximado en dólares de las llamadas a Claude. */
+/** Approximate cost in dollars of the Claude calls. */
 export function estimateCostUsd(usage: Usage): number {
   return (
     (usage.inputTokens / 1_000_000) * PRICE_PER_MTOK.input +
@@ -36,28 +32,35 @@ function rel(runDir: string | undefined, file: string | undefined): string | und
   return runDir ? path.relative(runDir, file) : file;
 }
 
-/** Informe en Markdown de una ejecución. */
+function kindLabel(report: RunReport, r: TestResult): string | undefined {
+  const m = t(report.lang);
+  if (r.failureKind === "app-bug") return m.kindAppBug;
+  if (r.failureKind === "test-error") return m.kindTestError;
+  return undefined;
+}
+
+/** Markdown report of a run. */
 export function renderMarkdownReport(report: RunReport, runDir?: string): string {
+  const m = t(report.lang);
   const { passed, total } = summarize(report.results);
 
   const rows = report.results.map((r) => {
-    const kind = r.failureKind ? ` _(${KIND_LABEL[r.failureKind]})_` : "";
-    return `| ${ICON[r.status] ?? "?"} | ${r.title}${kind} | ${r.durationMs} ms |`;
+    const kind = kindLabel(report, r);
+    return `| ${ICON[r.status] ?? "?"} | ${r.title}${kind ? ` _(${kind})_` : ""} | ${r.durationMs} ms |`;
   });
 
   const meta = [
-    `- **URL:** ${report.input.url}`,
-    `- **Fecha:** ${report.startedAt}`,
-    `- **Resultado:** ${passed}/${total} tests pasados`,
+    `- **${m.url}:** ${report.input.url}`,
+    `- **${m.date}:** ${report.startedAt}`,
+    `- **${m.result}:** ${m.passedSummary(passed, total)}`,
   ];
   if (report.attempts && report.attempts.length > 0) {
-    const fixes = report.attempts.length - 1;
-    meta.push(`- **Intentos:** ${report.attempts.length} (${fixes} autocorrección${fixes === 1 ? "" : "es"})`);
+    meta.push(`- **${m.attempts}:** ${m.attemptsValue(report.attempts.length, report.attempts.length - 1)}`);
   }
   if (report.usage) {
     meta.push(
-      `- **Modelo:** ${report.model ?? "?"}`,
-      `- **Tokens:** ${report.usage.inputTokens} entrada / ${report.usage.outputTokens} salida` +
+      `- **${m.model}:** ${report.model ?? "?"}`,
+      `- **${m.tokensLabel}:** ${m.tokensValue(report.usage.inputTokens, report.usage.outputTokens)}` +
         ` (~$${estimateCostUsd(report.usage).toFixed(4)})`,
     );
   }
@@ -65,9 +68,9 @@ export function renderMarkdownReport(report: RunReport, runDir?: string): string
   const coverage = report.coverage?.length
     ? [
         "",
-        "## Cobertura de criterios",
+        `## ${m.coverage}`,
         "",
-        "| Criterio | Test |",
+        `| ${m.criterion} | ${m.test} |`,
         "|---|---|",
         ...report.coverage.map((c) => `| ${c.criterion} | ${c.testTitle} |`),
       ]
@@ -77,11 +80,11 @@ export function renderMarkdownReport(report: RunReport, runDir?: string): string
     report.attempts && report.attempts.length > 1
       ? [
           "",
-          "## Historial de intentos",
+          `## ${m.attemptHistory}`,
           "",
           ...report.attempts.map((a) => {
             const s = summarize(a.results);
-            return `- Intento ${a.number} (${a.kind === "generate" ? "generado" : "corregido"}): ${s.passed}/${s.total} pasados`;
+            return `- ${m.attemptLine(a.number, a.kind === "generate", s.passed, s.total)}`;
           }),
         ]
       : [];
@@ -89,44 +92,44 @@ export function renderMarkdownReport(report: RunReport, runDir?: string): string
   const bugs = report.bugs?.length
     ? [
         "",
-        "## Bugs encontrados",
+        `## ${m.bugsFound}`,
         "",
         ...report.bugs.flatMap((b, i) => [
           `### ${i + 1}. ${b.title}${b.issueUrl ? ` ([issue](${b.issueUrl}))` : ""}`,
           "",
-          renderBugMarkdown(b, rel(runDir, b.screenshotPath)),
+          renderBugMarkdown(b, report.lang, rel(runDir, b.screenshotPath)),
           "",
         ]),
       ]
     : [];
 
-  // Errores sin bug report (exec sin IA o errores del test sin resolver)
+  // Failures without a bug report (exec without AI, or unresolved test errors)
   const bugTitles = new Set(report.bugs?.map((b) => b.testTitle));
   const failures = report.results
     .filter((r) => r.status !== "passed" && r.error && !bugTitles.has(r.title))
     .map((r) => {
       const shot = rel(runDir, r.screenshotPath);
-      return `### ${r.title}\n\n\`\`\`\n${r.error}\n\`\`\`${shot ? `\n\n![captura](${shot})` : ""}`;
+      return `### ${r.title}\n\n\`\`\`\n${r.error}\n\`\`\`${shot ? `\n\n![${m.screenshot}](${shot})` : ""}`;
     });
 
   return [
-    `# Informe StoryTest AI — ${report.runId}`,
+    `# ${m.reportTitle} — ${report.runId}`,
     "",
     ...meta,
     "",
-    "## Historia de usuario",
+    `## ${m.userStory}`,
     "",
     report.input.story.trim(),
     "",
-    "## Resultados",
+    `## ${m.results}`,
     "",
-    "| Estado | Test | Duración |",
+    `| ${m.status} | ${m.test} | ${m.duration} |`,
     "|---|---|---|",
     ...rows,
     ...coverage,
     ...history,
     ...bugs,
-    ...(failures.length ? ["", "## Fallos", "", ...failures] : []),
+    ...(failures.length ? ["", `## ${m.failures}`, "", ...failures] : []),
     "",
   ].join("\n");
 }
@@ -134,34 +137,36 @@ export function renderMarkdownReport(report: RunReport, runDir?: string): string
 const esc = (s: string) =>
   s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;");
 
-/** Informe en HTML, autocontenido salvo las capturas (rutas relativas). */
+/** HTML report, self-contained except for the screenshots (relative paths). */
 export function renderHtmlReport(report: RunReport, runDir?: string): string {
+  const m = t(report.lang);
   const { passed, total } = summarize(report.results);
   const ok = passed === total;
 
   const rows = report.results
-    .map(
-      (r) => `<tr class="${r.status}">
+    .map((r) => {
+      const kind = kindLabel(report, r);
+      return `<tr class="${r.status}">
   <td>${ICON[r.status] ?? "?"}</td>
-  <td>${esc(r.title)}${r.failureKind ? ` <span class="tag">${KIND_LABEL[r.failureKind]}</span>` : ""}</td>
+  <td>${esc(r.title)}${kind ? ` <span class="tag">${esc(kind)}</span>` : ""}</td>
   <td class="num">${r.durationMs} ms</td>
-</tr>`,
-    )
+</tr>`;
+    })
     .join("\n");
 
   const bugs = (report.bugs ?? [])
     .map((b, i) => {
       const shot = rel(runDir, b.screenshotPath);
       return `<article class="bug">
-  <h3>${i + 1}. ${esc(b.title)} <span class="sev sev-${esc(b.severity)}">${esc(b.severity)}</span></h3>
-  ${b.issueUrl ? `<p><a href="${esc(b.issueUrl)}">Ver issue en GitHub</a></p>` : ""}
-  <p class="muted">Test: ${esc(b.testTitle)}</p>
-  <h4>Pasos para reproducir</h4>
+  <h3>${i + 1}. ${esc(b.title)} <span class="sev sev-${esc(b.severity)}">${esc(m.severityName[b.severity])}</span></h3>
+  ${b.issueUrl ? `<p><a href="${esc(b.issueUrl)}">${m.viewIssue}</a></p>` : ""}
+  <p class="muted">${m.test}: ${esc(b.testTitle)}</p>
+  <h4>${m.stepsToReproduce}</h4>
   <ol>${b.stepsToReproduce.map((s) => `<li>${esc(s)}</li>`).join("")}</ol>
-  <p><strong>Esperado:</strong> ${esc(b.expected)}</p>
-  <p><strong>Obtenido:</strong> ${esc(b.actual)}</p>
-  ${b.notes ? `<p><strong>Notas:</strong> ${esc(b.notes)}</p>` : ""}
-  ${shot ? `<img src="${esc(shot)}" alt="Captura del fallo">` : ""}
+  <p><strong>${m.expected}:</strong> ${esc(b.expected)}</p>
+  <p><strong>${m.actual}:</strong> ${esc(b.actual)}</p>
+  ${b.notes ? `<p><strong>${m.notes}:</strong> ${esc(b.notes)}</p>` : ""}
+  ${shot ? `<img src="${esc(shot)}" alt="${m.screenshotAlt}">` : ""}
 </article>`;
     })
     .join("\n");
@@ -172,13 +177,13 @@ export function renderHtmlReport(report: RunReport, runDir?: string): string {
     .map((r) => {
       const shot = rel(runDir, r.screenshotPath);
       return `<article class="bug"><h3>${esc(r.title)}</h3><pre>${esc(r.error ?? "")}</pre>${
-        shot ? `<img src="${esc(shot)}" alt="Captura del fallo">` : ""
+        shot ? `<img src="${esc(shot)}" alt="${m.screenshotAlt}">` : ""
       }</article>`;
     })
     .join("\n");
 
   const coverage = report.coverage?.length
-    ? `<h2>Cobertura de criterios</h2><table><tr><th>Criterio</th><th>Test</th></tr>${report.coverage
+    ? `<h2>${m.coverage}</h2><table><tr><th>${m.criterion}</th><th>${m.test}</th></tr>${report.coverage
         .map((c) => `<tr><td>${esc(c.criterion)}</td><td>${esc(c.testTitle)}</td></tr>`)
         .join("")}</table>`
     : "";
@@ -188,11 +193,11 @@ export function renderHtmlReport(report: RunReport, runDir?: string): string {
     : "";
 
   return `<!DOCTYPE html>
-<html lang="es">
+<html lang="${report.lang ?? "en"}">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>StoryTest AI — ${esc(report.runId)}</title>
+<title>${m.reportTitle} — ${esc(report.runId)}</title>
 <style>
   :root { --ok:#1a7f37; --ko:#cf222e; --muted:#6e7781; --line:#d0d7de; }
   body { font: 15px/1.5 system-ui, -apple-system, sans-serif; max-width: 900px; margin: 2rem auto; padding: 0 1rem; color:#1f2328; }
@@ -208,35 +213,35 @@ export function renderHtmlReport(report: RunReport, runDir?: string): string {
   .bug { border:1px solid var(--line); border-radius:8px; padding:1rem; margin:1rem 0; }
   .bug img { max-width:100%; border:1px solid var(--line); border-radius:4px; }
   .sev { font-size:.75em; padding:.1rem .5rem; border-radius:4px; background:#eee; vertical-align:middle; }
-  .sev-crítica, .sev-alta { background:#ffebe9; color:var(--ko); }
+  .sev-critical, .sev-high { background:#ffebe9; color:var(--ko); }
   blockquote { white-space: pre-wrap; border-left:3px solid var(--line); margin:0; padding-left:1rem; color:#444; }
 </style>
 </head>
 <body>
-<h1>Informe StoryTest AI</h1>
+<h1>${m.reportTitle}</h1>
 <div class="meta">
-  <span class="badge">${passed}/${total} pasados</span>
+  <span class="badge">${m.passedBadge(passed, total)}</span>
   <a href="${esc(report.input.url)}">${esc(report.input.url)}</a>
   <span>${esc(report.startedAt)}</span>
-  ${report.attempts ? `<span>${report.attempts.length} intento(s)</span>` : ""}
+  ${report.attempts ? `<span>${m.attemptsBadge(report.attempts.length)}</span>` : ""}
   ${cost}
 </div>
-<h2>Historia de usuario</h2>
+<h2>${m.userStory}</h2>
 <blockquote>${esc(report.input.story.trim())}</blockquote>
-<h2>Resultados</h2>
-<table><tr><th></th><th>Test</th><th class="num">Duración</th></tr>
+<h2>${m.results}</h2>
+<table><tr><th></th><th>${m.test}</th><th class="num">${m.duration}</th></tr>
 ${rows}
 </table>
 ${coverage}
-${bugs ? `<h2>Bugs encontrados</h2>${bugs}` : ""}
-${failures ? `<h2>Fallos</h2>${failures}` : ""}
-<p class="muted">Generado por <a href="https://github.com/nlarreadiaz/storytest-ai">StoryTest AI</a>.</p>
+${bugs ? `<h2>${m.bugsFound}</h2>${bugs}` : ""}
+${failures ? `<h2>${m.failures}</h2>${failures}` : ""}
+<p class="muted">${m.generatedBy} <a href="https://github.com/nlarreadiaz/storytest-ai">StoryTest AI</a>.</p>
 </body>
 </html>
 `;
 }
 
-/** Guarda report.md, report.html y report.json en runs/<runId>/. Devuelve la ruta del .md. */
+/** Saves report.md, report.html and report.json to runs/<runId>/. Returns the .md path. */
 export async function saveReport(runsDir: string, report: RunReport): Promise<string> {
   const runDir = path.resolve(runsDir, report.runId);
   await mkdir(runDir, { recursive: true });

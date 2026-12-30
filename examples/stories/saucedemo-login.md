@@ -1,8 +1,8 @@
-Como cliente de Swag Labs
-quiero iniciar sesión con mi usuario y contraseña
-para poder ver el catálogo de productos.
+As a Swag Labs customer
+I want to log in with my username and password
+so that I can see the product catalog.
 
-Criterios de aceptación:
-1. Con usuario `standard_user` y contraseña `secret_sauce`, al pulsar "Login" se muestra la página de productos.
-2. Con una contraseña incorrecta se muestra un mensaje de error y no se accede.
-3. El usuario `locked_out_user` ve un mensaje indicando que está bloqueado.
+Acceptance criteria:
+1. With username `standard_user` and password `secret_sauce`, clicking "Login" shows the products page.
+2. With a wrong password an error message is shown and access is denied.
+3. User `locked_out_user` sees a message saying they are locked out.

@@ -1,7 +1,7 @@
 import { defineConfig } from "vitest/config";
 
-// Vitest solo ejecuta los tests unitarios. Los .spec.ts son de Playwright
-// (examples/specs y los que genera Claude en runs/) y no deben pasar por aquí.
+// Vitest only runs the unit tests. The .spec.ts files belong to Playwright
+// (examples/specs and the ones Claude writes in runs/) and must not run here.
 export default defineConfig({
   test: {
     include: ["tests/**/*.test.ts"],

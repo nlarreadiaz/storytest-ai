@@ -1,7 +1,7 @@
 {
   "name": "storytest-ai",
-  "version": "0.2.0",
-  "description": "Agente de QA con IA: recibe una URL y una historia de usuario, genera tests de Playwright con Claude, los ejecuta y entrega un informe.",
+  "version": "1.0.0",
+  "description": "AI QA agent: give it a URL and a user story; it writes Playwright tests with Claude, runs them, fixes its own mistakes and writes bug reports from screenshots.",
   "type": "module",
   "bin": {
     "storytest": "dist/cli.js"

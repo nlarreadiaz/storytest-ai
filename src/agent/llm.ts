@@ -3,15 +3,15 @@ import { z } from "zod";
 import type { Usage } from "../types.js";
 
 /**
- * Capa fina sobre la API de Claude.
+ * Thin layer over the Claude API.
  *
- * Todas las llamadas del agente piden una respuesta ESTRUCTURADA: definimos
- * un esquema con zod, se lo pasamos a la API como JSON Schema (structured outputs)
- * y validamos lo que devuelve con el mismo esquema. Así no hay que buscar
- * bloques de código en texto libre ni fiarse de que el JSON venga bien.
+ * Every call of the agent asks for a STRUCTURED response: we define a zod
+ * schema, pass it to the API as JSON Schema (structured outputs) and validate
+ * the answer with the same schema. No hunting for code blocks in free text,
+ * no trusting that the JSON is well formed.
  *
- * El resto del código depende de la interfaz `LlmClient`, no del SDK:
- * en los tests usamos `FakeLlm` y no se gasta ni un céntimo.
+ * The rest of the code depends on the `LlmClient` interface, not on the SDK:
+ * unit tests use `FakeLlm` and do not spend a cent.
  */
 
 export type ContentPart =
@@ -37,7 +37,7 @@ export interface LlmClient {
   structured<T extends z.ZodType>(req: StructuredRequest<T>): Promise<StructuredResponse<z.infer<T>>>;
 }
 
-/** Implementación real con @anthropic-ai/sdk. */
+/** Real implementation with @anthropic-ai/sdk. */
 export class AnthropicLlm implements LlmClient {
   private readonly client: Anthropic;
 
@@ -54,9 +54,9 @@ export class AnthropicLlm implements LlmClient {
     const response = await this.client.messages.create({
       model: this.model,
       max_tokens: req.maxTokens ?? 8192,
-      system: `${req.system}\n\nTarea: ${req.toolDescription}`,
-      // Structured outputs: la API garantiza que la respuesta es JSON con este esquema.
-      // (Los modelos actuales no admiten forzar una herramienta con tool_choice.)
+      system: `${req.system}\n\nTask: ${req.toolDescription}`,
+      // Structured outputs: the API guarantees the response is JSON with this schema.
+      // (Current models do not support forcing a tool with tool_choice.)
       output_config: {
         format: { type: "json_schema", schema: toApiSchema(req.schema) },
       },
@@ -64,10 +64,10 @@ export class AnthropicLlm implements LlmClient {
     });
 
     if (response.stop_reason === "max_tokens") {
-      throw new Error(`La respuesta de ${req.toolName} se cortó por max_tokens`);
+      throw new Error(`The ${req.toolName} response was cut off by max_tokens`);
     }
     if (response.stop_reason === "refusal") {
-      throw new Error(`Claude rechazó la petición ${req.toolName}`);
+      throw new Error(`Claude refused the ${req.toolName} request`);
     }
 
     const text = response.content
@@ -86,9 +86,9 @@ export class AnthropicLlm implements LlmClient {
 }
 
 /**
- * JSON Schema para la API a partir del esquema zod.
- * Quitamos restricciones que structured outputs no admite (longitudes, mínimos...):
- * esas las sigue comprobando zod al validar la respuesta.
+ * JSON Schema for the API from the zod schema.
+ * Constraints that structured outputs does not support (lengths, minimums...)
+ * are removed: zod still checks them when validating the response.
  */
 const UNSUPPORTED_KEYS = new Set([
   "$schema",
@@ -119,14 +119,14 @@ export function toApiSchema(schema: z.ZodType): Record<string, unknown> {
   return strip(z.toJSONSchema(schema)) as Record<string, unknown>;
 }
 
-/** Parsea el JSON de la respuesta (tolerando un bloque ```json por si acaso). */
+/** Parses the response JSON (tolerating a ```json block, just in case). */
 export function parseJsonText(text: string, toolName: string): unknown {
   const fenced = text.match(/```(?:json)?\s*\n([\s\S]*?)```/);
   const raw = fenced ? fenced[1] : text;
   try {
     return JSON.parse(raw);
   } catch {
-    throw new Error(`La respuesta de ${toolName} no es JSON válido: ${raw.slice(0, 200)}`);
+    throw new Error(`The ${toolName} response is not valid JSON: ${raw.slice(0, 200)}`);
   }
 }
 
@@ -138,7 +138,7 @@ function toAnthropicPart(part: ContentPart): Anthropic.ContentBlockParam {
   };
 }
 
-/** Valida la respuesta con zod y da un error legible si no cumple el esquema. */
+/** Validates the response with zod and gives a readable error if it does not match. */
 export function parseStructured<T extends z.ZodType>(
   schema: T,
   input: unknown,
@@ -147,16 +147,16 @@ export function parseStructured<T extends z.ZodType>(
   const parsed = schema.safeParse(input);
   if (!parsed.success) {
     const issues = parsed.error.issues
-      .map((i) => `${i.path.join(".") || "(raíz)"}: ${i.message}`)
+      .map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`)
       .join("; ");
-    throw new Error(`Respuesta de ${toolName} no válida: ${issues}`);
+    throw new Error(`Invalid ${toolName} response: ${issues}`);
   }
   return parsed.data;
 }
 
 /**
- * LLM falso para tests: devuelve respuestas preparadas en orden y
- * guarda las peticiones para poder comprobar qué se le pidió.
+ * Fake LLM for tests: returns prepared responses in order and records
+ * the requests so tests can check what was asked.
  */
 export class FakeLlm implements LlmClient {
   readonly model = "fake-model";
@@ -169,7 +169,7 @@ export class FakeLlm implements LlmClient {
   ): Promise<StructuredResponse<z.infer<T>>> {
     this.requests.push(req);
     const next = this.responses.shift();
-    if (next === undefined) throw new Error("FakeLlm: no quedan respuestas preparadas");
+    if (next === undefined) throw new Error("FakeLlm: no prepared responses left");
     return {
       data: parseStructured(req.schema, next, req.toolName),
       usage: { inputTokens: 1000, outputTokens: 500 },

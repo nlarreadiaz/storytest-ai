@@ -1,38 +1,47 @@
 # StoryTest AI 🧪🤖
 
-> Agente de QA con IA: le das una **URL** y una **historia de usuario**, y genera tests de **Playwright** con **Claude**, los ejecuta, **corrige sus propios errores** y, si encuentra un bug en la app, **redacta el bug report a partir de la captura**.
+🇬🇧 English · 🇪🇸 [Español](README.es.md)
+
+> An AI QA agent: give it a **URL** and a **user story**, and it writes **Playwright** tests with **Claude**, runs them, **fixes its own mistakes** and, when it finds a bug in the app, **writes the bug report from the screenshot**.
 
 ![CI](https://github.com/nlarreadiaz/storytest-ai/actions/workflows/ci.yml/badge.svg)
 
-![Demo de StoryTest AI](docs/demo.gif)
+![StoryTest AI demo](docs/demo.gif)
 
-## Qué hace
+## What it does
 
 ```
-URL + historia ─▶ Explorar ─▶ Generar test ─▶ Ejecutar ─┬─▶ ¿error del test? ─▶ Corregir ─┐
-                 (Playwright)   (Claude)     (Playwright) │                                 │
-                                                         │◀────────────── máx. N ──────────┘
-                                                         ├─▶ ¿bug de la app? ─▶ Bug report con la captura (Claude)
-                                                         └─▶ Informe .md / .html / .json
+URL + story ─▶ Explore ─▶ Generate test ─▶ Run ─┬─▶ test error? ─▶ Fix ─┐
+             (Playwright)   (Claude)   (Playwright)│                      │
+                                                   │◀────── max N ────────┘
+                                                   ├─▶ app bug? ─▶ Bug report from the screenshot (Claude)
+                                                   └─▶ Report .md / .html / .json
 ```
 
-- **Locators fiables:** el explorador detecta los elementos interactivos y elige el locator más estable (`data-test` > `id` > rol + nombre > placeholder). Claude solo puede usar esos.
-- **Salida estructurada:** Claude responde con JSON que sigue un esquema (structured outputs) y se valida con zod; nada de buscar código en texto libre.
-- **Autocorrección:** si el test falla por culpa del propio test (locator inexistente, no compila...), se le devuelve el error a Claude, hasta 2 veces.
-- **Bug reports con visión:** si el test es válido y la app no cumple la historia, Claude redacta un bug report (pasos, esperado/obtenido, severidad) mirando la captura. Opcionalmente lo publica como issue de GitHub.
-- **Coste medido:** cada informe indica los tokens usados y el coste estimado: ~1,5 céntimos si todo pasa y ~8 con autocorrección y bug reports. Ver [docs/BENCHMARK.md](docs/BENCHMARK.md).
+- **Reliable locators:** the explorer finds the interactive elements and picks the most stable locator (`data-test` > `id` > role + name > placeholder). Claude may only use those.
+- **Structured output:** Claude answers with JSON that follows a schema (structured outputs), validated with zod. No hunting for code in free text.
+- **Self-correction:** if a test fails because of the test itself (missing locator, ambiguous selector, does not compile), the error goes back to Claude, up to 2 times.
+- **Bug reports with vision:** if the test is valid and the app does not do what the story says, Claude writes a bug report (steps, expected vs. actual, severity) by looking at the screenshot. Optionally it opens it as a GitHub issue.
+- **Measured cost:** every report shows the tokens used and the estimated cost: ~1.5 ¢ when everything passes, ~8 ¢ with self-correction and bug reports.
+- **English or Spanish:** the CLI, the reports and what Claude writes follow `STORYTEST_LANG` (`en` by default).
 
-Más detalle en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) y resultados reales en [docs/BENCHMARK.md](docs/BENCHMARK.md).
+More detail in [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and real results in [docs/BENCHMARK.md](docs/BENCHMARK.md).
 
-## Instalación
+## Installation
+
+Requires Node 20+.
 
 ```bash
+git clone https://github.com/nlarreadiaz/storytest-ai
+cd storytest-ai
 npm install
-npm run browsers              # instala Chromium para Playwright
-cp .env.example .env          # y pon tu ANTHROPIC_API_KEY
+npm run browsers              # installs Chromium for Playwright
+cp .env.example .env          # then add your ANTHROPIC_API_KEY
 ```
 
-## Uso
+Get an API key in the [Claude Console](https://platform.claude.com/settings/keys). The key only lives in `.env`, which is git-ignored.
+
+## Usage
 
 ```bash
 npm run storytest -- run \
@@ -40,38 +49,58 @@ npm run storytest -- run \
   --story examples/stories/saucedemo-login.md
 ```
 
-Cada ejecución se guarda en `runs/<fecha>/`:
+A user story is a plain Markdown file with acceptance criteria. See [`examples/stories/`](examples/stories/).
+
+Each run is saved in `runs/<date>/`:
 
 ```
 runs/2026-12-30T12-00-00-000Z/
-  attempt-1/          test generado, resultados y capturas del primer intento
-  attempt-2/          ...si hubo autocorrección
-  report.md           informe legible
-  report.html         el mismo informe con las capturas, para abrir en el navegador
-  report.json         datos crudos
+  attempt-1/          generated test, results and screenshots of the first attempt
+  attempt-2/          ...if there was a self-correction
+  report.md           readable report
+  report.html         the same report with screenshots, to open in a browser
+  report.json         raw data
 ```
 
-### Comandos
+## Example: finding real bugs
 
-| Comando | Qué hace | ¿Usa la API? |
-|---|---|---|
-| `run -u <url> -s <historia.md>` | Pipeline completo | Sí |
-| `run ... --create-issue owner/repo` | Además crea un issue por cada bug (requiere `gh auth login`) | Sí |
-| `run ... --max-fixes 0` | Sin autocorrección | Sí |
-| `generate -u <url> -s <historia.md>` | Explora y genera el test, sin ejecutarlo | Sí |
-| `explore -u <url>` | Lista los elementos interactivos y su locator | No |
-| `exec -f <archivo.spec.ts>` | Ejecuta un test existente y crea el informe | No |
-
-El comando termina con código 1 si algún test falla, así se puede usar en CI.
+Swag Labs has a test user, `problem_user`, with intentional bugs. Running
+[`saucedemo-problem-user.md`](examples/stories/saucedemo-problem-user.md) against it:
 
 ```bash
-# Probar el ejecutor gratis (el tercer test falla a propósito)
+npm run storytest -- run -u https://www.saucedemo.com -s examples/stories/saucedemo-problem-user.md
+```
+
+<!-- EXAMPLE_OUTPUT -->
+
+In a real run ([benchmark](docs/BENCHMARK.md)), the first attempt failed because of the test itself: `getByText("Sauce Labs Bolt T-Shirt")` matched two elements (*strict mode violation*). StoryTest classified it as a test error, Claude fixed it with `locator('[data-test="inventory-item"]').filter({ hasText })`, and the second attempt found the **3 real bugs**, with one bug report each and no false positives:
+
+1. "Add to cart" on the Bolt T-Shirt does not add it (the cart badge never appears).
+2. Sorting by "Price (low to high)" does not reorder the catalog.
+3. Every product shows the same placeholder image (`sl-404`).
+
+### Commands
+
+| Command | What it does | Uses the API? |
+|---|---|---|
+| `run -u <url> -s <story.md>` | Full pipeline | Yes |
+| `run ... --create-issue owner/repo` | Also opens a GitHub issue per bug (requires `gh auth login`) | Yes |
+| `run ... --max-fixes 0` | No self-correction | Yes |
+| `run ... --lang es` | Output in Spanish | Yes |
+| `generate -u <url> -s <story.md>` | Explores and generates the test without running it | Yes |
+| `explore -u <url>` | Lists the interactive elements and their locators | No |
+| `exec -f <file.spec.ts>` | Runs an existing test and creates the report | No |
+
+The command exits with code 1 if any test fails, so it can be used in CI.
+
+```bash
+# Try the runner for free (the third test fails on purpose)
 npm run storytest -- exec -f examples/specs/saucedemo-login.spec.ts -u https://www.saucedemo.com
 ```
 
-### Con Docker
+### With Docker
 
-El código que genera la IA se ejecuta aislado dentro de la imagen oficial de Playwright:
+The AI-generated code runs isolated inside the official Playwright image:
 
 ```bash
 npm run docker:build
@@ -79,72 +108,67 @@ docker run --rm --env-file .env -v "$(pwd)/runs:/app/runs" storytest-ai \
   run -u https://www.saucedemo.com -s examples/stories/saucedemo-login.md
 ```
 
-### Desde GitHub Actions
+### From GitHub Actions
 
-El workflow **StoryTest** (`.github/workflows/storytest.yml`) se lanza a mano desde la pestaña *Actions* con una URL y una historia. Sube el informe como artefacto y lo muestra en el resumen. Necesita el secreto `ANTHROPIC_API_KEY`.
+The **StoryTest** workflow (`.github/workflows/storytest.yml`) is started by hand from the *Actions* tab with a URL and a story. It uploads the report as an artifact and shows it in the run summary. It needs the `ANTHROPIC_API_KEY` repository secret.
 
-## Desarrollo
+## Configuration (`.env`)
+
+| Variable | Default | Purpose |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | — | Claude API key |
+| `STORYTEST_MODEL` | `claude-sonnet-5-5` | Model |
+| `STORYTEST_LANG` | `en` | Language of the CLI, reports and generated content: `en` or `es` |
+| `STORYTEST_RUNS_DIR` | `runs` | Where runs are saved |
+| `STORYTEST_TIMEOUT_MS` | `30000` | Timeout per test |
+| `STORYTEST_MAX_FIXES` | `2` | Maximum self-correction rounds |
+| `STORYTEST_VERBOSE` | `0` | `1` to see Playwright's full output |
+
+## Limitations
+
+- **The explorer only sees the first screen.** If the story continues on other pages (e.g. the cart after logging in), Claude has to infer those locators from the story text. Self-correction helps, but not always.
+- **Claude can use what it already knows about well-known demo sites.** On `saucedemo.com` it may assert an exact error message that is not in the story. On an unknown app, put the exact texts you expect in the acceptance criteria.
+- **Failure classification is a heuristic.** If the app is missing a button the story requires, the click times out and it is classified as a test error. After the retries it stays marked as "unresolved test error" for manual review.
+- **AI-generated code is executed.** Run it only against test environments, or inside Docker.
+- **The cost is an estimate** based on Sonnet 5.5 prices; if you change the model, update `PRICE_PER_MTOK` in `src/report/report.ts`.
+- **Issues do not include the screenshot,** because `gh` cannot upload images; the local path is mentioned instead.
+
+## Development
 
 ```bash
-npm test          # tests unitarios (Vitest), sin navegador ni API
-npm run typecheck # comprobación de tipos
-npm run build     # compila a dist/
+npm test          # unit tests (Vitest), no browser or API needed
+npm run typecheck # type checking
+npm run build     # compiles to dist/
 ```
 
-El pipeline completo se prueba con un LLM falso (`FakeLlm`) y un ejecutor falso: ver `tests/unit/pipeline.test.ts`.
+The whole pipeline is tested with a fake LLM (`FakeLlm`) and a fake runner: see `tests/unit/pipeline.test.ts`. CI runs typecheck, tests and build on every push and pull request.
 
-## Configuración (`.env`)
+## What I learned
 
-| Variable | Por defecto | Para qué |
-|---|---|---|
-| `ANTHROPIC_API_KEY` | — | Clave de la API de Claude |
-| `STORYTEST_MODEL` | `claude-sonnet-5-5` | Modelo |
-| `STORYTEST_RUNS_DIR` | `runs` | Dónde guardar las ejecuciones |
-| `STORYTEST_TIMEOUT_MS` | `30000` | Timeout por test |
-| `STORYTEST_MAX_FIXES` | `2` | Rondas máximas de autocorrección |
-| `STORYTEST_VERBOSE` | `0` | `1` para ver la salida completa de Playwright |
+- **From Selenium to Playwright.** I came from Selenium and Cypress. The concepts are the same (`findElements` → `locator().all()`, `isDisplayed` → `isVisible`), but Playwright's auto-waiting removes almost every `sleep`. I also learned why Playwright discourages `networkidle`.
+
+- **Accessibility matters for testing.** Password fields have no ARIA role, so `getByRole` never finds them. An `<input type="submit">` keeps its text in `value`, not `innerText`, and many inputs have their name in a separate `<label>`. I found out because the explorer returned empty names.
+
+- **Give the AI a closed context.** Passing Claude only a list of valid locators instead of the whole HTML makes it invent far fewer selectors and spend fewer tokens.
+
+- **Structured responses instead of free text.** I went from searching for code in a markdown block to asking for JSON with a zod schema (structured outputs), so the response is validated like any other input. Testing with the real API I found out the model does not allow forcing a tool with `tool_choice`, and I had to change approach: the tests with a fake LLM could not catch that.
+
+- **How to test code that calls an AI.** With dependency injection and a fake LLM I test the whole flow (generate → fail → fix → bug report) in milliseconds, without spending API credits.
+
+- **Not every failure is a bug.** The hardest part was telling whether a test fails because it is badly written or because the app does not meet the story. My solution is a heuristic with known limits, documented in `docs/ARCHITECTURE.md`.
+
+- **Measure the cost.** Every run records tokens and cost: ~1.5 ¢ when everything passes, ~8 ¢ with bug reports, because each screenshot adds about 4,000 tokens. Knowing what something costs changes how you design it.
+
+> Built using Claude as a pair programmer: I defined the project, implemented the page explorer, and reviewed, tested and debugged the rest.
 
 ## Stack
 
-TypeScript · Node 22 · Playwright · API de Claude (structured outputs + visión) · Zod · Commander · Vitest · Docker · GitHub Actions
+TypeScript · Node 22 · Playwright · Claude API (structured outputs + vision) · Zod · Commander · Vitest · Docker · GitHub Actions
 
-## Qué aprendí
-
-- **De Selenium a Playwright.** Venía de Selenium y Cypress. Los conceptos son los mismos
-  (`findElements` → `locator().all()`, `isDisplayed` → `isVisible`), pero las esperas
-  automáticas de Playwright eliminan casi todos los `sleep`. También aprendí por qué
-  Playwright desaconseja `networkidle`.
-
-- **La accesibilidad importa para testear.** Los campos de contraseña no tienen rol ARIA,
-  así que `getByRole` nunca los encuentra. Un `<input type="submit">` guarda su texto en
-  `value` y no en `innerText`, y muchos inputs tienen el nombre en un `<label>` aparte.
-  Lo descubrí porque el explorador devolvía nombres vacíos.
-
-- **A la IA hay que darle contexto cerrado.** Si le pasas a Claude solo una lista de
-  locators válidos en vez del HTML entero, se inventa muchos menos selectores y gasta
-  menos tokens.
-
-- **Respuestas estructuradas en vez de texto libre.** Pasé de buscar el código en un
-  bloque de markdown a pedir JSON con un esquema de zod (structured outputs). Así la
-  respuesta se valida igual que cualquier otra entrada. Al probar con la API real
-  descubrí que el modelo no permite forzar una herramienta con `tool_choice`, y tuve
-  que cambiar de enfoque: los tests con un LLM falso no podían detectar eso.
-
-- **Cómo testear código que llama a una IA.** Con inyección de dependencias y un LLM
-  falso pruebo el flujo completo (generar → fallar → corregir → bug report) sin gastar
-  API y en milisegundos.
-
-- **No todo fallo es un bug.** La parte más difícil fue distinguir si un test falla porque
-  está mal escrito o porque la app no cumple la historia. Mi solución es una heurística
-  y tiene límites, que están documentados en `docs/ARCHITECTURE.md`.
-
-- **Medir el coste.** Cada ejecución registra tokens y coste: ~1,5 céntimos si todo pasa,
-  ~8 si hay bug reports, porque cada captura añade unos 4.000 tokens. Saber cuánto
-  cuesta algo cambia cómo lo diseñas.
-
-> Desarrollado usando Claude como pair programmer: yo definí el proyecto, implementé
-> la exploración de la página y revisé, probé y depuré el resto.
-
-## Autor
+## Author
 
 Néstor Larrea Díaz · [github.com/nlarreadiaz](https://github.com/nlarreadiaz)
+
+## License
+
+[MIT](LICENSE)

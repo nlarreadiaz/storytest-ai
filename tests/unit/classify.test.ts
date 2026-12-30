@@ -2,33 +2,33 @@ import { describe, expect, it } from "vitest";
 import { classifyFailure, classifyResults } from "../../src/agent/classify.js";
 
 describe("classifyFailure", () => {
-  it("un test que no compila es error del test", () => {
+  it("a test that does not compile is a test error", () => {
     expect(classifyFailure("SyntaxError: Unexpected token (3:12)")).toBe("test-error");
   });
 
-  it("una acción que no encuentra su elemento es error del test", () => {
-    const err = "locator.click: Timeout 30000ms exceeded.\nCall log:\n  - waiting for locator('#no-existe')";
+  it("an action that cannot find its element is a test error", () => {
+    const err = "locator.click: Timeout 30000ms exceeded.\nCall log:\n  - waiting for locator('#missing')";
     expect(classifyFailure(err)).toBe("test-error");
   });
 
-  it("un selector ambiguo (strict mode) es error del test", () => {
+  it("an ambiguous selector (strict mode) is a test error", () => {
     expect(classifyFailure("Error: strict mode violation: getByRole('button') resolved to 3 elements")).toBe(
       "test-error",
     );
   });
 
-  it("una comprobación que no se cumple es bug de la app", () => {
+  it("a failed assertion is an app bug", () => {
     const err = 'Error: expect(locator).toHaveText(expected) failed\nExpected: "Productos"\nReceived: "Products"';
     expect(classifyFailure(err)).toBe("app-bug");
   });
 
-  it("sin mensaje de error se trata como error del test", () => {
+  it("without an error message it is treated as a test error", () => {
     expect(classifyFailure(undefined)).toBe("test-error");
   });
 });
 
 describe("classifyResults", () => {
-  it("solo clasifica los que no pasaron", () => {
+  it("only classifies the tests that did not pass", () => {
     const out = classifyResults([
       { title: "a", status: "passed", durationMs: 1 },
       { title: "b", status: "failed", durationMs: 1, error: "expect(x).toBeVisible() failed" },

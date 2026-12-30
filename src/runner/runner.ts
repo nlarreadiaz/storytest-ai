@@ -5,17 +5,17 @@ import type { RunnerConfig } from "../config.js";
 import type { GeneratedTest, TestResult, TestStatus } from "../types.js";
 
 /**
- * Paso 3 del pipeline: ejecutar el test generado con Playwright.
+ * Pipeline step 3: run the generated test with Playwright.
  *
- * Cada intento vive en su propia carpeta (así no se pisan las capturas):
+ * Each attempt lives in its own folder (so screenshots are not overwritten):
  *   runs/<runId>/attempt-<n>/
- *     tests/story.spec.ts      <- el test que escribió Claude
- *     playwright.config.mjs    <- config generada para esta ejecución
- *     results.json             <- salida del reporter JSON
- *     artifacts/               <- capturas y trazas de los fallos
+ *     tests/story.spec.ts      <- the test Claude wrote
+ *     playwright.config.mjs    <- config generated for this run
+ *     results.json             <- JSON reporter output
+ *     artifacts/               <- screenshots and traces of failures
  *
- * Ojo: el código viene de una IA. Ejecútalo solo contra webs de prueba;
- * en la semana 3 lo meteremos en Docker.
+ * Careful: this code comes from an AI. Run it only against test sites,
+ * or inside Docker (see Dockerfile).
  */
 export async function runGeneratedTest(
   config: RunnerConfig,
@@ -38,22 +38,22 @@ export async function runGeneratedTest(
     raw = await readFile(resultsPath, "utf8");
   } catch {
     throw new Error(
-      `Playwright no generó ${resultsPath}. Probablemente el test generado no compila.\n` +
+      `Playwright did not produce ${resultsPath}. The generated test probably does not compile.\n` +
         output.slice(-2000),
     );
   }
   return parsePlaywrightJson(JSON.parse(raw));
 }
 
-/** Carpeta de un intento: runs/<runId>/attempt-<n> (ruta absoluta). */
+/** Folder of one attempt: runs/<runId>/attempt-<n> (absolute path). */
 export function attemptDir(runsDir: string, runId: string, attempt: number): string {
   return path.resolve(runsDir, runId, `attempt-${attempt}`);
 }
 
-/** Firma de la función que ejecuta tests (se puede sustituir en los tests). */
+/** Signature of the test runner (replaceable in unit tests). */
 export type TestRunner = typeof runGeneratedTest;
 
-/** Config de Playwright para una ejecución: captura solo si falla, reporter JSON. */
+/** Playwright config for one run: screenshot only on failure, JSON reporter. */
 export function buildPlaywrightConfig(timeoutMs: number): string {
   return `export default {
   testDir: "./tests",
@@ -72,13 +72,13 @@ export function buildPlaywrightConfig(timeoutMs: number): string {
 }
 
 /**
- * Lanza `npx playwright test --config <ruta>`.
- * Si hay tests que fallan, Playwright sale con código 1: eso NO es un error
- * nuestro, es justo lo que queremos detectar. Por eso no rechazamos la promesa
- * por el código de salida; solo si el proceso no se puede lanzar.
+ * Runs `npx playwright test --config <path>`.
+ * When tests fail Playwright exits with code 1: that is NOT our error, it is
+ * exactly what we want to detect. So the promise is not rejected because of
+ * the exit code, only if the process cannot be started.
  *
- * Por defecto la salida de Playwright se captura y no se muestra (los errores
- * ya van al informe). Con STORYTEST_VERBOSE=1 se ve en la terminal.
+ * By default Playwright's output is captured and hidden (errors already go
+ * to the report). With STORYTEST_VERBOSE=1 it is shown in the terminal.
  */
 function runPlaywright(
   configPath: string,
@@ -96,7 +96,7 @@ function runPlaywright(
   });
 }
 
-// ---------- Parseo del reporter JSON de Playwright ----------
+// ---------- Parsing Playwright's JSON reporter ----------
 
 interface PwAttachment {
   name: string;
@@ -126,15 +126,15 @@ interface PwReport {
 
 const STATUSES: TestStatus[] = ["passed", "failed", "skipped", "timedOut"];
 
-/** Quita los códigos de color ANSI que Playwright mete en los mensajes de error. */
+/** Removes the ANSI color codes Playwright puts in error messages. */
 export function stripAnsi(s: string): string {
   return s.replace(/\u001b\[[0-9;]*m/g, "");
 }
 
 /**
- * Convierte el JSON de Playwright a nuestra lista de TestResult.
- * Los suites pueden anidarse (describe dentro de describe), así que
- * los recorremos de forma recursiva.
+ * Converts Playwright's JSON into our list of TestResult.
+ * Suites can be nested (describe inside describe), so they are
+ * walked recursively.
  */
 export function parsePlaywrightJson(report: PwReport): TestResult[] {
   const results: TestResult[] = [];
@@ -142,7 +142,7 @@ export function parsePlaywrightJson(report: PwReport): TestResult[] {
   const visit = (suite: PwSuite) => {
     for (const spec of suite.specs ?? []) {
       for (const t of spec.tests) {
-        const last = t.results.at(-1); // el último intento
+        const last = t.results.at(-1); // last retry
         if (!last) continue;
         const status = STATUSES.includes(last.status as TestStatus)
           ? (last.status as TestStatus)
@@ -162,10 +162,10 @@ export function parsePlaywrightJson(report: PwReport): TestResult[] {
 
   for (const suite of report.suites ?? []) visit(suite);
 
-  // Errores globales (p. ej. el archivo no compila): los mostramos como un test fallido.
+  // Global errors (e.g. the file does not compile) are reported as one failed test.
   if (results.length === 0 && report.errors?.length) {
     results.push({
-      title: "El test generado no se pudo cargar",
+      title: "The generated test could not be loaded",
       status: "failed",
       durationMs: 0,
       error: stripAnsi(report.errors.map((e) => e.message ?? "").join("\n")),

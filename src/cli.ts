@@ -8,6 +8,7 @@ import { generateTest, saveGeneratedTest } from "./agent/generator.js";
 import { AnthropicLlm } from "./agent/llm.js";
 import { runPipeline } from "./agent/pipeline.js";
 import { classifyResults } from "./agent/classify.js";
+import { t } from "./i18n.js";
 import { runGeneratedTest } from "./runner/runner.js";
 import { estimateCostUsd, saveReport, summarize } from "./report/report.js";
 import { createGithubIssue } from "./report/github.js";
@@ -17,43 +18,52 @@ const program = new Command();
 
 program
   .name("storytest")
-  .description("Genera y ejecuta tests de Playwright a partir de una historia de usuario")
-  .version("0.2.0");
+  .description("Generates and runs Playwright tests from a user story with Claude")
+  .version("1.0.0");
 
 const newRunId = () => new Date().toISOString().replace(/[:.]/g, "-");
 
-/** Resumen corto en la terminal; el detalle va en report.md / report.html. */
+/** Short summary in the terminal; details go to report.md / report.html. */
 function printSummary(report: RunReport, reportPath: string) {
+  const m = t(report.lang);
   console.log("");
   for (const r of report.results) {
-    const kind = r.failureKind === "app-bug" ? " [bug de la app]" : r.failureKind ? " [error del test]" : "";
+    const kind =
+      r.failureKind === "app-bug" ? ` ${m.tagAppBug}` : r.failureKind ? ` ${m.tagTestError}` : "";
     console.log(`  ${r.status === "passed" ? "✔" : "✖"} ${r.title}${kind} (${r.durationMs} ms)`);
   }
   const { passed, total } = summarize(report.results);
-  console.log(`\n${passed}/${total} tests pasados`);
-  if (report.bugs?.length) console.log(`${report.bugs.length} bug report(s) generados`);
+  console.log(`\n${m.passedSummary(passed, total)}`);
+  if (report.bugs?.length) console.log(m.bugsGenerated(report.bugs.length));
   if (report.usage) {
     console.log(
-      `Tokens: ${report.usage.inputTokens} entrada / ${report.usage.outputTokens} salida (~$${estimateCostUsd(report.usage).toFixed(4)})`,
+      m.tokens(report.usage.inputTokens, report.usage.outputTokens, estimateCostUsd(report.usage).toFixed(4)),
     );
   }
-  console.log(`Informe: ${reportPath}`);
-  console.log(`         ${reportPath.replace(/\.md$/, ".html")}`);
-  // Código de salida útil en CI: 1 si algo falló
+  console.log(`${m.reportAt} ${reportPath}`);
+  console.log(`${" ".repeat(m.reportAt.length)} ${reportPath.replace(/\.md$/, ".html")}`);
+  // Useful exit code for CI: 1 if anything failed
   process.exitCode = passed === total ? 0 : 1;
 }
 
-// storytest run: el pipeline completo
+// storytest run: the full pipeline
 program
   .command("run")
-  .description("Explora, genera con Claude, ejecuta, autocorrige y redacta bug reports")
-  .requiredOption("-u, --url <url>", "URL de la página a probar")
-  .requiredOption("-s, --story <file>", "Archivo .md con la historia de usuario")
-  .option("--max-fixes <n>", "Rondas máximas de autocorrección (sobrescribe .env)")
-  .option("--create-issue <owner/repo>", "Crea un issue de GitHub por cada bug (requiere gh)")
+  .description("Explore, generate with Claude, run, self-correct and write bug reports")
+  .requiredOption("-u, --url <url>", "URL of the page to test")
+  .requiredOption("-s, --story <file>", ".md file with the user story")
+  .option("--max-fixes <n>", "Maximum self-correction rounds (overrides .env)")
+  .option("--create-issue <owner/repo>", "Create a GitHub issue for each bug (requires gh)")
+  .option("--lang <en|es>", "Language of the output (overrides STORYTEST_LANG)")
   .action(
-    async (opts: { url: string; story: string; maxFixes?: string; createIssue?: string }) => {
-      const config = loadConfig();
+    async (opts: {
+      url: string;
+      story: string;
+      maxFixes?: string;
+      createIssue?: string;
+      lang?: string;
+    }) => {
+      const config = loadConfig(opts.lang ? { ...process.env, STORYTEST_LANG: opts.lang } : process.env);
       if (opts.maxFixes !== undefined) config.maxFixes = Number(opts.maxFixes);
       const story = await readFile(opts.story, "utf8");
       const runId = newRunId();
@@ -64,7 +74,7 @@ program
         explore: explorePage,
         runTests: runGeneratedTest,
         createIssue: opts.createIssue
-          ? (bug, i) => createGithubIssue(opts.createIssue!, bug, runDir, i)
+          ? (bug, i) => createGithubIssue(opts.createIssue!, bug, runDir, i, config.lang)
           : undefined,
         log: console.log,
       });
@@ -73,69 +83,74 @@ program
     },
   );
 
-// storytest explore: solo el paso 1
+// storytest explore: step 1 only
 program
   .command("explore")
-  .description("Abre la URL y muestra los elementos interactivos detectados")
-  .requiredOption("-u, --url <url>", "URL de la página a explorar")
+  .description("Open the URL and list the interactive elements found")
+  .requiredOption("-u, --url <url>", "URL of the page to explore")
   .action(async (opts: { url: string }) => {
     const snapshot = await explorePage(opts.url);
     console.log(snapshotToPrompt(snapshot));
   });
 
-// storytest generate: pasos 1 y 2, sin ejecutar
+// storytest generate: steps 1 and 2, without running
 program
   .command("generate")
-  .description("Explora la URL y genera el test con Claude (sin ejecutarlo)")
-  .requiredOption("-u, --url <url>", "URL de la página a probar")
-  .requiredOption("-s, --story <file>", "Archivo .md con la historia de usuario")
-  .action(async (opts: { url: string; story: string }) => {
-    const config = loadConfig();
+  .description("Explore the URL and generate the test with Claude (without running it)")
+  .requiredOption("-u, --url <url>", "URL of the page to test")
+  .requiredOption("-s, --story <file>", ".md file with the user story")
+  .option("--lang <en|es>", "Language of the output (overrides STORYTEST_LANG)")
+  .action(async (opts: { url: string; story: string; lang?: string }) => {
+    const config = loadConfig(opts.lang ? { ...process.env, STORYTEST_LANG: opts.lang } : process.env);
+    const m = t(config.lang);
     const story = await readFile(opts.story, "utf8");
     const runId = newRunId();
     const llm = new AnthropicLlm(config.apiKey, config.model);
 
-    console.log(`▶ Explorando ${opts.url}...`);
+    console.log(m.exploring(opts.url));
     const snapshot = await explorePage(opts.url);
-    console.log(`  ${snapshot.elements.length} elementos encontrados`);
+    console.log(m.elementsFound(snapshot.elements.length));
 
-    console.log(`▶ Generando test con ${config.model}...`);
-    const test = await generateTest(llm, story, snapshot);
+    console.log(m.generating(config.model));
+    const test = await generateTest(llm, story, snapshot, config.lang);
     const filePath = await saveGeneratedTest(config.runsDir, runId, test);
 
-    console.log(`✔ Test guardado en ${filePath}`);
+    console.log(m.testSaved(filePath));
     for (const c of test.coverage ?? []) console.log(`  • ${c.criterion} → ${c.testTitle}`);
     if (test.usage) {
       console.log(
-        `  Tokens: ${test.usage.inputTokens} entrada / ${test.usage.outputTokens} salida (~$${estimateCostUsd(test.usage).toFixed(4)})`,
+        "  " + m.tokens(test.usage.inputTokens, test.usage.outputTokens, estimateCostUsd(test.usage).toFixed(4)),
       );
     }
     console.log("\n" + test.code);
   });
 
-// storytest exec: ejecutar un test que ya existe (gratis, sin llamar a Claude)
+// storytest exec: run an existing test (free, no Claude call)
 program
   .command("exec")
-  .description("Ejecuta un .spec.ts existente y genera el informe (no usa la API)")
-  .requiredOption("-f, --file <spec>", "Archivo .spec.ts a ejecutar")
-  .option("-u, --url <url>", "URL probada (solo para el informe)", "-")
-  .action(async (opts: { file: string; url: string }) => {
-    const config = loadRunnerConfig();
+  .description("Run an existing .spec.ts and create the report (does not use the API)")
+  .requiredOption("-f, --file <spec>", ".spec.ts file to run")
+  .option("-u, --url <url>", "Tested URL (only for the report)", "-")
+  .option("--lang <en|es>", "Language of the output (overrides STORYTEST_LANG)")
+  .action(async (opts: { file: string; url: string; lang?: string }) => {
+    const config = loadRunnerConfig(opts.lang ? { ...process.env, STORYTEST_LANG: opts.lang } : process.env);
+    const m = t(config.lang);
     const code = await readFile(opts.file, "utf8");
     const runId = newRunId();
     const startedAt = new Date().toISOString();
 
-    console.log(`▶ Ejecutando ${opts.file}...`);
+    console.log(m.executing(opts.file));
     const results = classifyResults(
       await runGeneratedTest(config, runId, { fileName: path.basename(opts.file), code }),
     );
 
     const report: RunReport = {
       runId,
-      input: { url: opts.url, story: `(test existente: ${opts.file})` },
+      input: { url: opts.url, story: m.existingTest(opts.file) },
       startedAt,
       finishedAt: new Date().toISOString(),
       results,
+      lang: config.lang,
     };
     printSummary(report, await saveReport(config.runsDir, report));
   });

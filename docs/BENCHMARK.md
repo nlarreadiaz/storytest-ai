@@ -1,27 +1,30 @@
-# Benchmark — StoryTest AI con la API real
+# Benchmark — StoryTest AI with the real API
 
-Ejecuciones reales del 30/12/2026 con `claude-sonnet-5-5` y `STORYTEST_MAX_FIXES=2`.
-Una ejecución por historia (n = 1): son resultados orientativos, no estadísticos.
+Real runs on 2026-12-30 with `claude-sonnet-5-5` and `STORYTEST_MAX_FIXES=2`.
+One run per story (n = 1): indicative results, not statistics.
+These runs used the Spanish version of the stories (`examples/stories/es/`).
 
-| Historia | Tests | Resultado | Intentos | Autocorrecciones | Bug reports | Tokens (entrada / salida) | Coste |
+| Story | Tests | Result | Attempts | Self-corrections | Bug reports | Tokens (input / output) | Cost |
 |---|---|---|---|---|---|---|---|
-| `saucedemo-login.md` | 3 | ✅ 3/3 | 1 | 0 | 0 | 1.262 / 1.049 | $0.0130 |
-| `the-internet-login.md` | 3 | ✅ 3/3 | 1 | 0 | 0 | 1.440 / 1.031 | $0.0132 |
-| `saucedemo-carrito.md` | 4 | ✅ 4/4 | 1 | 0 | 0 | 1.305 / 1.489 | $0.0175 |
-| `saucedemo-problem-user.md` | 3 | 🐞 0/3 (3 bugs de la app) | 2 | 1 | 3 | 15.409 / 5.344 | $0.0843 |
+| `saucedemo-login.md` | 3 | ✅ 3/3 | 1 | 0 | 0 | 1,262 / 1,049 | $0.0130 |
+| `the-internet-login.md` | 3 | ✅ 3/3 | 1 | 0 | 0 | 1,440 / 1,031 | $0.0132 |
+| `saucedemo-cart.md` | 4 | ✅ 4/4 | 1 | 0 | 0 | 1,305 / 1,489 | $0.0175 |
+| `saucedemo-problem-user.md` | 3 | 🐞 0/3 (3 app bugs) | 2 | 1 | 3 | 15,409 / 5,344 | $0.0843 |
 | **Total** | **13** | | | | | | **$0.128** |
 
-## Lectura
+## Reading
 
-- **Tests válidos a la primera:** 10 de 10 en las historias sobre una app sin bugs. Incluye `saucedemo-carrito.md`, cuya historia continúa en pantallas que el explorador no ve (inventario y carrito).
-- **Autocorrección:** en `problem-user` el primer intento falló por un error del propio test: `getByText("Sauce Labs Bolt T-Shirt")` en el `beforeEach` coincidía con 2 elementos (*strict mode violation*). El clasificador lo marcó como error del test y una ronda de corrección lo resolvió con `locator('[data-test="inventory-item"]').filter({ hasText })`.
-- **Detección de bugs:** `problem_user` tiene fallos intencionados. Se detectaron los 3 que cubría la historia (el botón no añade la camiseta, la ordenación no ordena, todas las imágenes son `sl-404`), sin falsos positivos y con un bug report por cada uno.
-- **Coste:** ~1,5 céntimos por ejecución cuando todo pasa; ~8 céntimos con una autocorrección y 3 bug reports (cada captura añade ~4.000 tokens de entrada).
+- **Valid tests on the first attempt:** 10 of 10 on the stories against an app without bugs. That includes the cart story, which continues on screens the explorer does not see (inventory and cart).
+- **Self-correction:** in `problem-user` the first attempt failed because of the test itself: `getByText("Sauce Labs Bolt T-Shirt")` in the `beforeEach` matched 2 elements (*strict mode violation*). The classifier marked it as a test error and one fix round solved it with `locator('[data-test="inventory-item"]').filter({ hasText })`.
+- **Bug detection:** `problem_user` has intentional bugs. The 3 covered by the story were detected (the button does not add the T-shirt, sorting does not sort, every image is `sl-404`), with no false positives and one bug report each.
+- **Cost:** ~1.5 ¢ per run when everything passes; ~8 ¢ with one self-correction and 3 bug reports (each screenshot adds ~4,000 input tokens).
 
-## Cómo repetirlo
+## How to repeat it
 
 ```bash
 for s in examples/stories/*.md; do
-  npm run storytest -- run -u "$(grep -q the-internet "$s" && echo https://the-internet.herokuapp.com/login || echo https://www.saucedemo.com)" -s "$s"
+  url=https://www.saucedemo.com
+  grep -q "The Internet" "$s" && url=https://the-internet.herokuapp.com/login
+  npm run storytest -- run -u "$url" -s "$s"
 done
 ```

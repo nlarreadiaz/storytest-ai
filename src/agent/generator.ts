@@ -1,70 +1,68 @@
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { z } from "zod";
+import type { Lang } from "../i18n.js";
 import type { GeneratedTest, PageSnapshot, TestResult } from "../types.js";
 import { snapshotToPrompt } from "./explorer.js";
 import type { LlmClient } from "./llm.js";
 import {
-  FIXER_SYSTEM_PROMPT,
-  GENERATOR_SYSTEM_PROMPT,
   buildFixerUserPrompt,
   buildGeneratorUserPrompt,
+  fixerSystemPrompt,
+  generatorSystemPrompt,
 } from "./prompts.js";
 
 export const TEST_FILE_NAME = "story.spec.ts";
 
-/** Lo que Claude tiene que devolver: el código y qué criterio cubre cada test. */
+/** What Claude must return: the code and which criterion each test covers. */
 export const WriteTestSchema = z.object({
   coverage: z
     .array(
       z.object({
-        criterion: z.string().describe("Criterio de aceptación, resumido"),
-        testTitle: z.string().describe("Título exacto del test que lo cubre"),
+        criterion: z.string().describe("Acceptance criterion, summarized"),
+        testTitle: z.string().describe("Exact title of the test that covers it"),
       }),
     )
-    .describe("Un elemento por criterio de aceptación"),
+    .describe("One item per acceptance criterion"),
   code: z
     .string()
     .min(1)
-    .describe("Contenido completo del archivo .spec.ts, sin bloques de markdown"),
+    .describe("Full content of the .spec.ts file, without markdown fences"),
 });
 
 const WRITE_TEST_TOOL = {
   toolName: "write_test",
-  toolDescription: "Entrega el archivo de test de Playwright y su cobertura de criterios.",
+  toolDescription: "Return the Playwright test file and its criteria coverage.",
   schema: WriteTestSchema,
 } as const;
 
-/** Paso 2: pedir a Claude que escriba el test. */
+/** Step 2: ask Claude to write the test. */
 export async function generateTest(
   llm: LlmClient,
   story: string,
   snapshot: PageSnapshot,
+  lang: Lang = "en",
 ): Promise<GeneratedTest> {
   const { data, usage } = await llm.structured({
     ...WRITE_TEST_TOOL,
-    system: GENERATOR_SYSTEM_PROMPT,
+    system: generatorSystemPrompt(lang),
     content: [{ type: "text", text: buildGeneratorUserPrompt(story, snapshotToPrompt(snapshot)) }],
   });
-  return {
-    fileName: TEST_FILE_NAME,
-    code: cleanCode(data.code),
-    coverage: data.coverage,
-    usage,
-  };
+  return { fileName: TEST_FILE_NAME, code: cleanCode(data.code), coverage: data.coverage, usage };
 }
 
-/** Autocorrección: reenviar el código y los errores del test para que lo arregle. */
+/** Self-correction: send the code and the test errors back so Claude fixes it. */
 export async function fixTest(
   llm: LlmClient,
   story: string,
   snapshot: PageSnapshot,
   previous: GeneratedTest,
   failures: TestResult[],
+  lang: Lang = "en",
 ): Promise<GeneratedTest> {
   const { data, usage } = await llm.structured({
     ...WRITE_TEST_TOOL,
-    system: FIXER_SYSTEM_PROMPT,
+    system: fixerSystemPrompt(lang),
     content: [
       {
         type: "text",
@@ -72,38 +70,33 @@ export async function fixTest(
           story,
           pageContext: snapshotToPrompt(snapshot),
           code: previous.code,
-          failures: failures.map((f) => ({ title: f.title, error: f.error ?? "(sin mensaje)" })),
+          failures: failures.map((f) => ({ title: f.title, error: f.error ?? "(no message)" })),
         }),
       },
     ],
   });
-  return {
-    fileName: previous.fileName,
-    code: cleanCode(data.code),
-    coverage: data.coverage,
-    usage,
-  };
+  return { fileName: previous.fileName, code: cleanCode(data.code), coverage: data.coverage, usage };
 }
 
 /**
- * Por si el modelo envuelve el código en ```ts aunque le pidamos que no:
- * si hay un bloque de código, nos quedamos con su contenido.
+ * In case the model wraps the code in ```ts even though we ask it not to:
+ * if there is a code block, keep its content.
  */
 export function cleanCode(code: string): string {
   const match = code.match(/```(?:ts|typescript)?\s*\n([\s\S]*?)```/);
   return (match ? match[1] : code).trim();
 }
 
-/** Extrae el primer bloque ```ts / ```typescript de un texto. */
+/** Extracts the first ```ts / ```typescript block from a text. */
 export function extractCodeBlock(text: string): string {
   const match = text.match(/```(?:ts|typescript)?\s*\n([\s\S]*?)```/);
   if (!match) {
-    throw new Error("La respuesta del modelo no contiene un bloque de código");
+    throw new Error("The model response does not contain a code block");
   }
   return match[1].trim();
 }
 
-/** Guarda el test en runs/<runId>/tests/<fileName> y devuelve la ruta. */
+/** Saves the test to runs/<runId>/tests/<fileName> and returns the path. */
 export async function saveGeneratedTest(
   runsDir: string,
   runId: string,

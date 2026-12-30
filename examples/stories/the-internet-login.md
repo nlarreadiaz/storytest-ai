@@ -1,8 +1,8 @@
-Como usuario de The Internet
-quiero iniciar sesión en el área segura
-para acceder a contenido privado.
+As a user of The Internet
+I want to log in to the secure area
+so that I can access private content.
 
-Criterios de aceptación:
-1. Con usuario `tomsmith` y contraseña `SuperSecretPassword!`, al pulsar "Login" se muestra el mensaje "You logged into a secure area!" y un botón "Logout".
-2. Con una contraseña incorrecta se muestra el mensaje "Your password is invalid!".
-3. Tras iniciar sesión, al pulsar "Logout" se vuelve a la página de login con el mensaje "You logged out of the secure area!".
+Acceptance criteria:
+1. With username `tomsmith` and password `SuperSecretPassword!`, clicking "Login" shows the message "You logged into a secure area!" and a "Logout" button.
+2. With a wrong password the message "Your password is invalid!" is shown.
+3. After logging in, clicking "Logout" goes back to the login page with the message "You logged out of the secure area!".

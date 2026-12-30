@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { FakeLlm, parseStructured } from "../../src/agent/llm.js";
+import { FakeLlm, parseJsonText, parseStructured, toApiSchema } from "../../src/agent/llm.js";
 import { runPipeline } from "../../src/agent/pipeline.js";
 import { WriteTestSchema } from "../../src/agent/generator.js";
+import { BugReportSchema } from "../../src/agent/bug-report.js";
 import type { TestRunner } from "../../src/runner/runner.js";
 import type { BugReport, PageSnapshot, TestResult } from "../../src/types.js";
 
@@ -12,21 +13,21 @@ const snapshot: PageSnapshot = {
 };
 const explore = async () => snapshot;
 const config = { runsDir: "runs", timeoutMs: 1000, maxFixes: 2 };
-const input = { url: "https://www.saucedemo.com", story: "Como usuario quiero iniciar sesión..." };
+const input = { url: "https://www.saucedemo.com", story: "As a user I want to log in..." };
 
 const writeTest = (code: string) => ({
-  coverage: [{ criterion: "Login correcto", testTitle: "login ok" }],
+  coverage: [{ criterion: "Successful login", testTitle: "login ok" }],
   code,
 });
 const bugReport = {
-  title: "El título del catálogo no está en español",
-  severity: "baja",
-  stepsToReproduce: ["Iniciar sesión con standard_user"],
+  title: "Catalog title is not translated",
+  severity: "low",
+  stepsToReproduce: ["Log in as standard_user"],
   expected: "Productos",
   actual: "Products",
 };
 
-/** Runner falso: devuelve resultados preparados por intento y guarda el código recibido. */
+/** Fake runner: returns prepared results per attempt and records the code it got. */
 function fakeRunner(perAttempt: TestResult[][]) {
   const codes: string[] = [];
   const run: TestRunner = async (_c, _id, test, attempt = 1) => {
@@ -47,11 +48,11 @@ const assertionFail: TestResult = {
   status: "failed",
   durationMs: 800,
   error: 'expect(locator).toHaveText(expected) failed\nExpected: "Productos"\nReceived: "Products"',
-  screenshotPath: "/no/existe.png",
+  screenshotPath: "/does/not/exist.png",
 };
 
 describe("runPipeline", () => {
-  it("todo pasa a la primera: un intento, sin correcciones ni bug reports", async () => {
+  it("everything passes first time: one attempt, no fixes, no bug reports", async () => {
     const llm = new FakeLlm([writeTest("// v1")]);
     const runner = fakeRunner([[{ title: "login ok", status: "passed", durationMs: 100 }]]);
 
@@ -61,10 +62,11 @@ describe("runPipeline", () => {
     expect(report.bugs).toEqual([]);
     expect(llm.requests).toHaveLength(1);
     expect(report.coverage?.[0].testTitle).toBe("login ok");
+    expect(report.lang).toBe("en");
   });
 
-  it("corrige un error del test y luego reporta el bug de la app", async () => {
-    const llm = new FakeLlm([writeTest("// v1"), writeTest("// v2 corregido"), bugReport]);
+  it("fixes a test error and then reports the app bug", async () => {
+    const llm = new FakeLlm([writeTest("// v1"), writeTest("// v2 fixed"), bugReport]);
     const runner = fakeRunner([[actionTimeout], [assertionFail]]);
     const issues: BugReport[] = [];
 
@@ -78,38 +80,38 @@ describe("runPipeline", () => {
       },
     });
 
-    // Intento 1 con v1, intento 2 con el código corregido
-    expect(runner.codes).toEqual(["// v1", "// v2 corregido"]);
+    // Attempt 1 with v1, attempt 2 with the fixed code
+    expect(runner.codes).toEqual(["// v1", "// v2 fixed"]);
     expect(report.attempts?.map((a) => a.kind)).toEqual(["generate", "fix"]);
 
-    // Al corregir, Claude recibe el error del test
+    // When fixing, Claude receives the test error
     const fixPrompt = llm.requests[1].content[0];
     expect(fixPrompt.type === "text" && fixPrompt.text).toContain("locator.click: Timeout");
 
-    // El fallo final es un bug de la app -> bug report + issue
+    // The final failure is an app bug -> bug report + issue
     expect(report.results[0].failureKind).toBe("app-bug");
     expect(report.bugs).toHaveLength(1);
     expect(report.bugs?.[0].title).toBe(bugReport.title);
     expect(report.bugs?.[0].issueUrl).toBe("https://github.com/x/y/issues/1");
     expect(issues).toHaveLength(1);
 
-    // 3 llamadas a la IA, tokens sumados
+    // 3 AI calls, tokens added up
     expect(llm.requests.map((r) => r.toolName)).toEqual(["write_test", "write_test", "write_bug_report"]);
     expect(report.usage).toEqual({ inputTokens: 3000, outputTokens: 1500 });
   });
 
-  it("no reintenta más de maxFixes veces", async () => {
+  it("never retries more than maxFixes times", async () => {
     const llm = new FakeLlm([writeTest("v1"), writeTest("v2"), writeTest("v3")]);
     const runner = fakeRunner([[actionTimeout], [actionTimeout], [actionTimeout]]);
 
     const report = await runPipeline(input, config, "r3", { llm, explore, runTests: runner.run });
 
-    expect(report.attempts).toHaveLength(3); // 1 + 2 correcciones
+    expect(report.attempts).toHaveLength(3); // 1 + 2 fixes
     expect(report.results[0].failureKind).toBe("test-error");
-    expect(report.bugs).toEqual([]); // los errores del test no generan bug reports
+    expect(report.bugs).toEqual([]); // test errors do not produce bug reports
   });
 
-  it("con maxFixes = 0 no corrige nada", async () => {
+  it("with maxFixes = 0 nothing is fixed", async () => {
     const llm = new FakeLlm([writeTest("v1")]);
     const runner = fakeRunner([[actionTimeout]]);
 
@@ -122,45 +124,57 @@ describe("runPipeline", () => {
     expect(report.attempts).toHaveLength(1);
     expect(llm.requests).toHaveLength(1);
   });
+
+  it("asks Claude to write in Spanish when lang = es", async () => {
+    const llm = new FakeLlm([writeTest("v1")]);
+    const runner = fakeRunner([[{ title: "ok", status: "passed", durationMs: 1 }]]);
+
+    const report = await runPipeline(input, { ...config, lang: "es" }, "r5", {
+      llm,
+      explore,
+      runTests: runner.run,
+    });
+
+    expect(llm.requests[0].system).toContain("in Spanish");
+    expect(report.lang).toBe("es");
+  });
 });
 
-describe("salida estructurada", () => {
-  it("rechaza respuestas que no cumplen el esquema", () => {
+describe("structured output", () => {
+  it("rejects responses that do not match the schema", () => {
     expect(() => parseStructured(WriteTestSchema, { code: "" }, "write_test")).toThrow(
-      /write_test no válida/,
+      /Invalid write_test response/,
     );
   });
 
-  it("acepta respuestas válidas", () => {
-    const data = parseStructured(WriteTestSchema, writeTest("test()"), "write_test");
-    expect(data.code).toBe("test()");
+  it("accepts valid responses", () => {
+    expect(parseStructured(WriteTestSchema, writeTest("test()"), "write_test").code).toBe("test()");
   });
 });
 
-import { parseJsonText, toApiSchema } from "../../src/agent/llm.js";
-import { BugReportSchema } from "../../src/agent/bug-report.js";
-
 describe("toApiSchema", () => {
-  it("quita las restricciones que structured outputs no admite", () => {
+  it("removes constraints structured outputs does not support", () => {
     const schema = JSON.stringify(toApiSchema(WriteTestSchema));
     expect(schema).not.toContain("minLength");
     expect(schema).not.toContain("$schema");
     expect(schema).toContain('"additionalProperties":false');
   });
 
-  it("mantiene los enum (severidad del bug report)", () => {
-    expect(JSON.stringify(toApiSchema(BugReportSchema))).toContain('"enum":["crítica","alta","media","baja"]');
+  it("keeps enums (bug report severity)", () => {
+    expect(JSON.stringify(toApiSchema(BugReportSchema))).toContain(
+      '"enum":["critical","high","medium","low"]',
+    );
   });
 });
 
 describe("parseJsonText", () => {
-  it("parsea JSON directo", () => {
+  it("parses plain JSON", () => {
     expect(parseJsonText('{"a":1}', "t")).toEqual({ a: 1 });
   });
-  it("tolera un bloque ```json", () => {
+  it("tolerates a ```json block", () => {
     expect(parseJsonText('```json\n{"a":1}\n```', "t")).toEqual({ a: 1 });
   });
-  it("da un error claro si no es JSON", () => {
-    expect(() => parseJsonText("hola", "write_test")).toThrow(/write_test no es JSON/);
+  it("gives a clear error when it is not JSON", () => {
+    expect(() => parseJsonText("hello", "write_test")).toThrow(/write_test response is not valid JSON/);
   });
 });

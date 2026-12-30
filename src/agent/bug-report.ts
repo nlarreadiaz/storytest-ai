@@ -1,25 +1,26 @@
 import { readFile } from "node:fs/promises";
 import { z } from "zod";
+import { type Lang, t } from "../i18n.js";
 import type { BugReport, TestResult, Usage } from "../types.js";
 import type { ContentPart, LlmClient } from "./llm.js";
-import { BUG_REPORT_SYSTEM_PROMPT, buildBugReportUserPrompt } from "./prompts.js";
+import { buildBugReportUserPrompt, bugReportSystemPrompt } from "./prompts.js";
 
 export const BugReportSchema = z.object({
-  title: z.string().min(1).describe("Título corto y concreto del bug"),
-  severity: z.enum(["crítica", "alta", "media", "baja"]),
-  stepsToReproduce: z.array(z.string()).min(1).describe("Pasos de usuario numerables"),
-  expected: z.string().describe("Resultado esperado según la historia"),
-  actual: z.string().describe("Resultado obtenido, según la captura y el error"),
-  notes: z.string().optional().describe("Datos útiles extra (navegador, datos de prueba...)"),
+  title: z.string().min(1).describe("Short, specific bug title"),
+  severity: z.enum(["critical", "high", "medium", "low"]),
+  stepsToReproduce: z.array(z.string()).min(1).describe("User steps, in order"),
+  expected: z.string().describe("Expected result according to the story"),
+  actual: z.string().describe("Actual result, from the screenshot and the error"),
+  notes: z.string().optional().describe("Useful extra data (test data, browser...)"),
 });
 
 /**
- * Semana 3: convierte un test fallido (bug de la app) en un bug report.
- * Le pasamos a Claude el error, el código y la CAPTURA del fallo (visión).
+ * Turns a failed test (app bug) into a bug report.
+ * Claude gets the error, the code and the SCREENSHOT of the failure (vision).
  */
 export async function writeBugReport(
   llm: LlmClient,
-  args: { story: string; url: string; code: string; failure: TestResult },
+  args: { story: string; url: string; code: string; failure: TestResult; lang?: Lang },
 ): Promise<{ bug: BugReport; usage: Usage }> {
   const content: ContentPart[] = [
     {
@@ -29,7 +30,7 @@ export async function writeBugReport(
         url: args.url,
         testTitle: args.failure.title,
         code: args.code,
-        error: args.failure.error ?? "(sin mensaje)",
+        error: args.failure.error ?? "(no message)",
       }),
     },
   ];
@@ -39,15 +40,15 @@ export async function writeBugReport(
       const png = await readFile(args.failure.screenshotPath);
       content.push({ type: "image", mediaType: "image/png", base64: png.toString("base64") });
     } catch {
-      // Sin captura también se puede redactar el report, solo con el error.
+      // Without a screenshot the report can still be written from the error alone.
     }
   }
 
   const { data, usage } = await llm.structured({
-    system: BUG_REPORT_SYSTEM_PROMPT,
+    system: bugReportSystemPrompt(args.lang),
     content,
     toolName: "write_bug_report",
-    toolDescription: "Entrega el bug report estructurado.",
+    toolDescription: "Return the structured bug report.",
     schema: BugReportSchema,
     maxTokens: 2048,
   });
@@ -58,19 +59,20 @@ export async function writeBugReport(
   };
 }
 
-/** Bug report en Markdown (para el informe y para el cuerpo del issue). */
-export function renderBugMarkdown(bug: BugReport, screenshotRef?: string): string {
+/** Bug report in Markdown (for the report and the issue body). */
+export function renderBugMarkdown(bug: BugReport, lang: Lang = "en", screenshotRef?: string): string {
+  const m = t(lang);
   return [
-    `**Severidad:** ${bug.severity}`,
-    `**Test:** ${bug.testTitle}`,
+    `**${m.severity}:** ${m.severityName[bug.severity]}`,
+    `**${m.test}:** ${bug.testTitle}`,
     "",
-    "**Pasos para reproducir**",
+    `**${m.stepsToReproduce}**`,
     ...bug.stepsToReproduce.map((s, i) => `${i + 1}. ${s}`),
     "",
-    `**Resultado esperado:** ${bug.expected}`,
+    `**${m.expected}:** ${bug.expected}`,
     "",
-    `**Resultado obtenido:** ${bug.actual}`,
-    ...(bug.notes ? ["", `**Notas:** ${bug.notes}`] : []),
-    ...(screenshotRef ? ["", `![captura del fallo](${screenshotRef})`] : []),
+    `**${m.actual}:** ${bug.actual}`,
+    ...(bug.notes ? ["", `**${m.notes}:** ${bug.notes}`] : []),
+    ...(screenshotRef ? ["", `![${m.screenshotAlt}](${screenshotRef})`] : []),
   ].join("\n");
 }

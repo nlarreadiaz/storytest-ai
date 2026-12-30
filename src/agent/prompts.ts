@@ -1,47 +1,60 @@
 /**
- * Prompts del agente. Tenerlos juntos y versionados en git permite comparar
- * resultados cuando los cambias (buen tema para entrevistas).
+ * All the agent's prompts. Keeping them together and versioned in git makes it
+ * easy to compare results when you change them.
+ *
+ * The instructions are in English; `lang` only sets the language of what
+ * Claude writes for the user (test titles, coverage, bug reports).
  */
+import { type Lang, LANGUAGE_NAME } from "../i18n.js";
 
-const PLAYWRIGHT_RULES = `Reglas para el código:
-- Empieza con \`import { test, expect } from "@playwright/test";\`
-- Un \`test()\` por criterio de aceptación, con títulos en español, descriptivos y únicos.
-- Cada test navega a la URL con \`page.goto(...)\` (puedes usar \`test.beforeEach\`).
-- Usa SOLO los locators del resumen de la página. Si un elemento aparece tras navegar
-  (otra pantalla), usa getByRole/getByText con el texto que diga la historia.
-- Formas válidas de los locators del resumen:
+const PLAYWRIGHT_RULES = `Code rules:
+- Start with \`import { test, expect } from "@playwright/test";\`
+- One \`test()\` per acceptance criterion, with descriptive, unique titles.
+- Each test navigates to the URL with \`page.goto(...)\` (you may use \`test.beforeEach\`).
+- Use ONLY the locators from the page summary. If an element appears after navigating
+  (another screen), use getByRole/getByText with the text given in the story.
+- Valid forms of the summary locators:
   [data-test="x"] -> page.locator('[data-test="x"]')
   #id             -> page.locator('#id')
   getByRole(...)  -> page.getByRole(...)
   getByPlaceholder(...) -> page.getByPlaceholder(...)
-- Nada de \`waitForTimeout\`; usa las esperas automáticas de expect().
-- Incluye al menos un caso negativo si la historia lo permite.
-- No inventes datos: usa los valores que dé la historia.`;
+- No \`waitForTimeout\`; rely on expect()'s auto-waiting.
+- Include at least one negative case if the story allows it.
+- Do not invent data: use the values given in the story.`;
 
-export const GENERATOR_SYSTEM_PROMPT = `Eres un ingeniero de QA senior experto en Playwright y TypeScript.
-Recibirás una historia de usuario y un resumen de los elementos interactivos de una página.
-Escribe UN archivo de test de Playwright que verifique los criterios de aceptación.
-Responde solo con el JSON pedido (campos "coverage" y "code").
+const languageRule = (lang: Lang) =>
+  `Write test titles and coverage criteria in ${LANGUAGE_NAME[lang]}.`;
+
+export function generatorSystemPrompt(lang: Lang = "en"): string {
+  return `You are a senior QA engineer, expert in Playwright and TypeScript.
+You will receive a user story and a summary of the interactive elements of a page.
+Write ONE Playwright test file that verifies the acceptance criteria.
+Reply only with the requested JSON ("coverage" and "code" fields).
 
 ${PLAYWRIGHT_RULES}
+- ${languageRule(lang)}
 
-En "coverage" indica, para cada criterio de aceptación, el título exacto del test que lo cubre.`;
-
-export function buildGeneratorUserPrompt(story: string, pageContext: string): string {
-  return `## Historia de usuario\n${story.trim()}\n\n## Página\n${pageContext}`;
+In "coverage", give for each acceptance criterion the exact title of the test that covers it.`;
 }
 
-export const FIXER_SYSTEM_PROMPT = `Eres un ingeniero de QA senior experto en Playwright y TypeScript.
-Un test generado automáticamente ha fallado por un problema DEL TEST (no compila,
-un locator no existe, un selector ambiguo...), no por un bug de la aplicación.
-Corrige el código y responde solo con el JSON pedido (campos "coverage" y "code").
+export function buildGeneratorUserPrompt(story: string, pageContext: string): string {
+  return `## User story\n${story.trim()}\n\n## Page\n${pageContext}`;
+}
+
+export function fixerSystemPrompt(lang: Lang = "en"): string {
+  return `You are a senior QA engineer, expert in Playwright and TypeScript.
+An automatically generated test failed because of a problem IN THE TEST (it does not
+compile, a locator does not exist, an ambiguous selector...), not because of an
+application bug. Fix the code and reply only with the requested JSON ("coverage" and "code" fields).
 
 ${PLAYWRIGHT_RULES}
+- ${languageRule(lang)}
 
-Importante:
-- Mantén los mismos títulos de test si siguen siendo válidos.
-- No cambies lo que se comprueba para que "pase": si un criterio no se cumple
-  en la app, eso es un bug y el test debe seguir fallando.`;
+Important:
+- Keep the same test titles if they are still valid.
+- Do not change what is being checked just to make it "pass": if a criterion does not
+  hold in the app, that is a bug and the test must keep failing.`;
+}
 
 export function buildFixerUserPrompt(args: {
   story: string;
@@ -53,24 +66,26 @@ export function buildFixerUserPrompt(args: {
     .map((f) => `### ${f.title}\n\`\`\`\n${truncate(f.error, 2000)}\n\`\`\``)
     .join("\n\n");
   return [
-    `## Historia de usuario\n${args.story.trim()}`,
-    `## Página\n${args.pageContext}`,
-    `## Código actual\n\`\`\`ts\n${args.code}\n\`\`\``,
-    `## Errores del test\n${failures}`,
+    `## User story\n${args.story.trim()}`,
+    `## Page\n${args.pageContext}`,
+    `## Current code\n\`\`\`ts\n${args.code}\n\`\`\``,
+    `## Test errors\n${failures}`,
   ].join("\n\n");
 }
 
-export const BUG_REPORT_SYSTEM_PROMPT = `Eres un QA senior que redacta bug reports claros y accionables.
-Un test automatizado y válido ha fallado: la aplicación no cumple lo esperado.
-Con la historia de usuario, el código del test, el error y la captura de pantalla
-del momento del fallo, redacta un bug report en español y responde solo con el
-JSON pedido.
+export function bugReportSystemPrompt(lang: Lang = "en"): string {
+  return `You are a senior QA engineer who writes clear, actionable bug reports.
+A valid automated test failed: the application does not do what is expected.
+Using the user story, the test code, the error and the screenshot taken at the
+moment of the failure, write a bug report in ${LANGUAGE_NAME[lang]} and reply only
+with the requested JSON.
 
-- Título: corto y concreto (qué falla y dónde), sin "Bug:" delante.
-- Pasos: acciones de usuario, no código. Incluye los datos usados.
-- Resultado esperado vs. obtenido: describe lo que se ve en la captura.
-- Severidad: crítica (bloquea un flujo principal), alta, media o baja.
-- No inventes nada que no se vea en la captura, el error o la historia.`;
+- Title: short and specific (what fails and where), no "Bug:" prefix.
+- Steps: user actions, not code. Include the data used.
+- Expected vs. actual: describe what can be seen in the screenshot.
+- Severity: critical (blocks a main flow), high, medium or low.
+- Do not invent anything that is not visible in the screenshot, the error or the story.`;
+}
 
 export function buildBugReportUserPrompt(args: {
   story: string;
@@ -81,15 +96,15 @@ export function buildBugReportUserPrompt(args: {
 }): string {
   return [
     `## URL\n${args.url}`,
-    `## Historia de usuario\n${args.story.trim()}`,
-    `## Test que falla\n${args.testTitle}`,
-    `## Código del test\n\`\`\`ts\n${args.code}\n\`\`\``,
+    `## User story\n${args.story.trim()}`,
+    `## Failing test\n${args.testTitle}`,
+    `## Test code\n\`\`\`ts\n${args.code}\n\`\`\``,
     `## Error\n\`\`\`\n${truncate(args.error, 2000)}\n\`\`\``,
-    "La captura adjunta muestra la pantalla en el momento del fallo.",
+    "The attached screenshot shows the screen at the moment of the failure.",
   ].join("\n\n");
 }
 
-/** Recorta textos largos para no gastar tokens de más. */
+/** Shortens long texts to avoid spending tokens. */
 export function truncate(text: string, max: number): string {
-  return text.length <= max ? text : `${text.slice(0, max)}\n… (recortado)`;
+  return text.length <= max ? text : `${text.slice(0, max)}\n… (truncated)`;
 }

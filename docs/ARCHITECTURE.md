@@ -1,60 +1,62 @@
-# Arquitectura de StoryTest AI
+# StoryTest AI architecture
 
-## Flujo
+## Flow
 
 ```mermaid
 flowchart LR
-    A[URL + historia de usuario] --> B[1. Explorar<br/>Playwright]
-    B -->|snapshot de elementos| C[2. Generar test<br/>Claude · JSON write_test]
-    C --> D[3. Ejecutar<br/>Playwright + reporter JSON]
-    D --> E{¿Fallos?}
-    E -->|error del test| F[Corregir<br/>Claude · write_test]
-    F -->|máx. N rondas| D
-    E -->|bug de la app| G[Bug report<br/>Claude + captura]
-    G -.->|--create-issue| H[Issue en GitHub]
-    E -->|todo pasa| I[Informe]
+    A[URL + user story] --> B[1. Explore<br/>Playwright]
+    B -->|element snapshot| C[2. Generate test<br/>Claude · JSON write_test]
+    C --> D[3. Run<br/>Playwright + JSON reporter]
+    D --> E{Failures?}
+    E -->|test error| F[Fix<br/>Claude · JSON write_test]
+    F -->|max N rounds| D
+    E -->|app bug| G[Bug report<br/>Claude + screenshot]
+    G -.->|--create-issue| H[GitHub issue]
+    E -->|all pass| I[Report]
     G --> I
     I --> J[report.md · report.html · report.json]
 ```
 
-## Módulos
+## Modules
 
-| Módulo | Archivo | Responsabilidad |
+| Module | File | Responsibility |
 |---|---|---|
-| CLI | `src/cli.ts` | Comandos `run`, `explore`, `generate`, `exec` |
-| Configuración | `src/config.ts` | Lee `.env` y lo valida con zod |
-| Explorador | `src/agent/explorer.ts` | Abre la página y resume sus elementos interactivos con el mejor locator |
-| Capa LLM | `src/agent/llm.ts` | Interfaz `LlmClient`: implementación real (Anthropic) y falsa (tests) |
-| Prompts | `src/agent/prompts.ts` | Todos los prompts del agente, versionados |
-| Generador | `src/agent/generator.ts` | Genera y corrige el test |
-| Clasificador | `src/agent/classify.ts` | Decide si un fallo es del test o de la app |
-| Bug reports | `src/agent/bug-report.ts` | Redacta el bug report a partir del error y la captura |
-| Pipeline | `src/agent/pipeline.ts` | Orquesta todo; recibe sus dependencias inyectadas |
-| Ejecutor | `src/runner/runner.ts` | Lanza Playwright y traduce su JSON a `TestResult[]` |
-| Informes | `src/report/report.ts` | Markdown, HTML y JSON; coste estimado |
-| GitHub | `src/report/github.ts` | Crea issues con `gh` |
+| CLI | `src/cli.ts` | `run`, `explore`, `generate`, `exec` commands |
+| Configuration | `src/config.ts` | Reads `.env` and validates it with zod |
+| i18n | `src/i18n.ts` | English and Spanish texts for the CLI and reports |
+| Explorer | `src/agent/explorer.ts` | Opens the page and summarizes its interactive elements with the best locator |
+| LLM layer | `src/agent/llm.ts` | `LlmClient` interface: real implementation (Anthropic) and fake one (tests) |
+| Prompts | `src/agent/prompts.ts` | All the agent's prompts, versioned |
+| Generator | `src/agent/generator.ts` | Generates and fixes the test |
+| Classifier | `src/agent/classify.ts` | Decides whether a failure comes from the test or from the app |
+| Bug reports | `src/agent/bug-report.ts` | Writes the bug report from the error and the screenshot |
+| Pipeline | `src/agent/pipeline.ts` | Orchestrates everything; receives its dependencies injected |
+| Runner | `src/runner/runner.ts` | Runs Playwright and turns its JSON into `TestResult[]` |
+| Reports | `src/report/report.ts` | Markdown, HTML and JSON; estimated cost |
+| GitHub | `src/report/github.ts` | Creates issues with `gh` |
 
-## Decisiones
+## Decisions
 
-**Snapshot de elementos en vez de HTML completo.** Una página real tiene miles de líneas de HTML. Enviar solo los elementos interactivos (rol, nombre y locator, máximo 80) reduce los tokens mucho y, sobre todo, le da a Claude una lista cerrada de locators válidos, así que se inventa menos selectores.
+**Element snapshot instead of full HTML.** A real page has thousands of lines of HTML. Sending only the interactive elements (role, name and locator, at most 80) cuts tokens a lot and, above all, gives Claude a closed list of valid locators, so it invents fewer selectors.
 
-**Prioridad de locators: `data-test` > `id` > rol + nombre > placeholder.** Es el orden de estabilidad habitual en QA: los atributos de test no cambian con el diseño, los textos sí.
+**Locator priority: `data-test` > `id` > role + name > placeholder.** The usual stability order in QA: test attributes do not change with the design, texts do.
 
-**Salida estructurada (structured outputs) + zod.** En lugar de pedir "devuelve el código en un bloque \`\`\`ts", cada llamada pasa un JSON Schema en `output_config.format` (`write_test`, `write_bug_report`) y la API devuelve JSON con esa forma. El mismo esquema zod genera el JSON Schema (sin las restricciones que la API no admite) y valida la respuesta. Primero se usó tool use con `tool_choice` forzado, pero los modelos actuales no lo admiten; el cambio solo afectó a `src/agent/llm.ts` gracias a la interfaz `LlmClient`.
+**Structured outputs + zod.** Instead of asking "return the code in a \`\`\`ts block", each call passes a JSON Schema in `output_config.format` (`write_test`, `write_bug_report`) and the API returns JSON with that shape. The same zod schema generates the JSON Schema (without the constraints the API does not support) and validates the response. The first version used tool use with a forced `tool_choice`, but current models do not support it; thanks to the `LlmClient` interface the change only touched `src/agent/llm.ts`.
 
-**Autocorrección solo para errores del test.** Si un test falla porque el locator no existe o el código no compila, se le devuelve el error a Claude (máximo `STORYTEST_MAX_FIXES` rondas). Si falla una comprobación (`expect`), no se "arregla": es un posible bug y se redacta un bug report. El prompt de corrección prohíbe cambiar lo que se comprueba para hacer pasar el test.
+**Self-correction only for test errors.** If a test fails because the locator does not exist or the code does not compile, the error goes back to Claude (at most `STORYTEST_MAX_FIXES` rounds). If an assertion (`expect`) fails, it is not "fixed": it is a possible bug and a bug report is written. The fix prompt forbids changing what is checked just to make the test pass.
 
-**Inyección de dependencias en el pipeline.** `runPipeline` recibe el LLM, el explorador y el ejecutor como parámetros. Los tests unitarios usan un `FakeLlm` y un ejecutor falso, así que el flujo completo (generar → fallar → corregir → bug report) se prueba en milisegundos y sin gastar API.
+**Dependency injection in the pipeline.** `runPipeline` receives the LLM, the explorer and the runner as parameters. Unit tests use a `FakeLlm` and a fake runner, so the whole flow (generate → fail → fix → bug report) is tested in milliseconds without spending API credits.
 
-**Una carpeta por intento.** `runs/<id>/attempt-<n>/` guarda el código, la config de Playwright, el JSON de resultados y las capturas de cada intento, así se puede ver qué cambió entre la versión generada y la corregida.
+**One folder per attempt.** `runs/<id>/attempt-<n>/` keeps the code, the Playwright config, the JSON results and the screenshots of each attempt, so you can see what changed between the generated and the fixed version.
 
-**El código 1 de Playwright no es un error.** Playwright sale con código 1 cuando hay tests que fallan, que es justo lo que queremos detectar. El ejecutor solo falla si no se genera el JSON de resultados.
+**Playwright's exit code 1 is not an error.** Playwright exits with 1 when tests fail, which is exactly what we want to detect. The runner only fails if the JSON results are not produced.
 
-**Docker para el código generado.** El test lo escribe una IA; ejecutarlo dentro de la imagen oficial de Playwright lo aísla de la máquina.
+**Quiet by default.** Playwright's output is captured and hidden; errors already go to the report. `STORYTEST_VERBOSE=1` shows it.
 
-## Límites conocidos
+**Language as configuration.** Prompt instructions are always in English; `STORYTEST_LANG` only sets the language of what Claude writes for the user (test titles, bug reports) and of the CLI and report labels. Bug severity is stored in English (`critical`, `high`...) and translated when rendering.
 
-- **El explorador solo ve la primera pantalla.** Si la historia continúa en otras páginas (por ejemplo, el carrito tras el login), Claude tiene que deducir los locators de esas pantallas a partir del texto. La autocorrección ayuda, pero no siempre basta.
-- **La clasificación es una heurística.** Si la app no tiene un botón que la historia exige, la acción falla por timeout y se clasifica como error del test. Tras agotar los reintentos queda marcado como "error del test sin resolver" para revisarlo a mano.
-- **El coste es estimado** con los precios de Sonnet 5.5; si cambias de modelo, actualiza `PRICE_PER_MTOK` en `src/report/report.ts`.
-- **Los issues no incluyen la captura,** porque `gh` no sube imágenes; se indica su ruta local.
+**Docker for generated code.** The test is written by an AI; running it inside the official Playwright image isolates it from the machine.
+
+## Known limitations
+
+See the [Limitations](../README.md#limitations) section of the README.
