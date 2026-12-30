@@ -17,7 +17,7 @@ URL + historia ─▶ Explorar ─▶ Generar test ─▶ Ejecutar ─┬─▶ 
 ```
 
 - **Locators fiables:** el explorador detecta los elementos interactivos y elige el locator más estable (`data-test` > `id` > rol + nombre > placeholder). Claude solo puede usar esos.
-- **Salida estructurada:** Claude responde mediante tool use con un esquema validado con zod, nada de buscar código en texto libre.
+- **Salida estructurada:** Claude responde con JSON que sigue un esquema (structured outputs) y se valida con zod; nada de buscar código en texto libre.
 - **Autocorrección:** si el test falla por culpa del propio test (locator inexistente, no compila...), se le devuelve el error a Claude, hasta 2 veces.
 - **Bug reports con visión:** si el test es válido y la app no cumple la historia, Claude redacta un bug report (pasos, esperado/obtenido, severidad) mirando la captura. Opcionalmente lo publica como issue de GitHub.
 - **Coste medido:** cada informe indica los tokens usados y el coste estimado (~2–5 céntimos por ejecución).
@@ -105,7 +105,7 @@ El pipeline completo se prueba con un LLM falso (`FakeLlm`) y un ejecutor falso:
 
 ## Stack
 
-TypeScript · Node 22 · Playwright · API de Claude (tool use + visión) · Zod · Commander · Vitest · Docker · GitHub Actions
+TypeScript · Node 22 · Playwright · API de Claude (structured outputs + visión) · Zod · Commander · Vitest · Docker · GitHub Actions
 
 ## Qué aprendí
 
@@ -124,8 +124,10 @@ TypeScript · Node 22 · Playwright · API de Claude (tool use + visión) · Zod
   menos tokens.
 
 - **Respuestas estructuradas en vez de texto libre.** Pasé de buscar el código en un
-  bloque de markdown a usar tool use con un esquema de zod. Así la respuesta se valida
-  igual que cualquier otra entrada.
+  bloque de markdown a pedir JSON con un esquema de zod (structured outputs). Así la
+  respuesta se valida igual que cualquier otra entrada. Al probar con la API real
+  descubrí que el modelo no permite forzar una herramienta con `tool_choice`, y tuve
+  que cambiar de enfoque: los tests con un LLM falso no podían detectar eso.
 
 - **Cómo testear código que llama a una IA.** Con inyección de dependencias y un LLM
   falso pruebo el flujo completo (generar → fallar → corregir → bug report) sin gastar

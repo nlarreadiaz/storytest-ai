@@ -20,8 +20,8 @@ const PLAYWRIGHT_RULES = `Reglas para el código:
 
 export const GENERATOR_SYSTEM_PROMPT = `Eres un ingeniero de QA senior experto en Playwright y TypeScript.
 Recibirás una historia de usuario y un resumen de los elementos interactivos de una página.
-Escribe UN archivo de test de Playwright que verifique los criterios de aceptación y
-responde llamando a la herramienta write_test.
+Escribe UN archivo de test de Playwright que verifique los criterios de aceptación.
+Responde solo con el JSON pedido (campos "coverage" y "code").
 
 ${PLAYWRIGHT_RULES}
 
@@ -34,7 +34,7 @@ export function buildGeneratorUserPrompt(story: string, pageContext: string): st
 export const FIXER_SYSTEM_PROMPT = `Eres un ingeniero de QA senior experto en Playwright y TypeScript.
 Un test generado automáticamente ha fallado por un problema DEL TEST (no compila,
 un locator no existe, un selector ambiguo...), no por un bug de la aplicación.
-Corrige el código y responde llamando a la herramienta write_test.
+Corrige el código y responde solo con el JSON pedido (campos "coverage" y "code").
 
 ${PLAYWRIGHT_RULES}
 
@@ -63,8 +63,8 @@ export function buildFixerUserPrompt(args: {
 export const BUG_REPORT_SYSTEM_PROMPT = `Eres un QA senior que redacta bug reports claros y accionables.
 Un test automatizado y válido ha fallado: la aplicación no cumple lo esperado.
 Con la historia de usuario, el código del test, el error y la captura de pantalla
-del momento del fallo, redacta un bug report en español y responde llamando a la
-herramienta write_bug_report.
+del momento del fallo, redacta un bug report en español y responde solo con el
+JSON pedido.
 
 - Título: corto y concreto (qué falla y dónde), sin "Bug:" delante.
 - Pasos: acciones de usuario, no código. Incluye los datos usados.

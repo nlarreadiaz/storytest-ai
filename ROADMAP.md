@@ -10,7 +10,7 @@
 
 ## ✅ Semana 2 — Fiabilidad (v0.2)
 
-- ✅ **Salida estructurada:** tool use + esquemas zod (`write_test`, `write_bug_report`)
+- ✅ **Salida estructurada:** structured outputs + esquemas zod (`write_test`, `write_bug_report`)
 - ✅ **Bucle de autocorrección:** reenvía a Claude los errores del propio test (máx. `STORYTEST_MAX_FIXES`)
 - ✅ **Clasificación de fallos:** error del test vs bug de la app (`src/agent/classify.ts`)
 - ✅ **Tests del pipeline completo** con `FakeLlm` y ejecutor falso, sin API
@@ -37,7 +37,7 @@
 
 - ¿Cómo evitas que la IA invente selectores? → snapshot de la página + prioridad de locators + lista cerrada en el prompt
 - ¿Cómo sabes si un fallo es del test o de la app? → `classify.ts` y sus límites
-- ¿Por qué tool use y no pedir el código en texto? → validación con zod, sin parsear markdown
+- ¿Por qué structured outputs y no pedir el código en texto? → validación con zod, sin parsear markdown; y qué pasó cuando tool_choice no funcionó con la API real
 - ¿Cómo testeas algo que llama a una IA? → inyección de dependencias + `FakeLlm`
 - ¿Es seguro ejecutar código generado por IA? → Docker, webs de prueba
 - ¿Cuánto cuesta cada ejecución y cómo lo reducirías? → tokens por llamada, recortar snapshot y errores, modelo más barato para la corrección

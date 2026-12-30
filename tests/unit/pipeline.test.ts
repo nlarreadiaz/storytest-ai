@@ -136,3 +136,31 @@ describe("salida estructurada", () => {
     expect(data.code).toBe("test()");
   });
 });
+
+import { parseJsonText, toApiSchema } from "../../src/agent/llm.js";
+import { BugReportSchema } from "../../src/agent/bug-report.js";
+
+describe("toApiSchema", () => {
+  it("quita las restricciones que structured outputs no admite", () => {
+    const schema = JSON.stringify(toApiSchema(WriteTestSchema));
+    expect(schema).not.toContain("minLength");
+    expect(schema).not.toContain("$schema");
+    expect(schema).toContain('"additionalProperties":false');
+  });
+
+  it("mantiene los enum (severidad del bug report)", () => {
+    expect(JSON.stringify(toApiSchema(BugReportSchema))).toContain('"enum":["crítica","alta","media","baja"]');
+  });
+});
+
+describe("parseJsonText", () => {
+  it("parsea JSON directo", () => {
+    expect(parseJsonText('{"a":1}', "t")).toEqual({ a: 1 });
+  });
+  it("tolera un bloque ```json", () => {
+    expect(parseJsonText('```json\n{"a":1}\n```', "t")).toEqual({ a: 1 });
+  });
+  it("da un error claro si no es JSON", () => {
+    expect(() => parseJsonText("hola", "write_test")).toThrow(/write_test no es JSON/);
+  });
+});

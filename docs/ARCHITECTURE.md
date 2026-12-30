@@ -5,7 +5,7 @@
 ```mermaid
 flowchart LR
     A[URL + historia de usuario] --> B[1. Explorar<br/>Playwright]
-    B -->|snapshot de elementos| C[2. Generar test<br/>Claude · write_test]
+    B -->|snapshot de elementos| C[2. Generar test<br/>Claude · JSON write_test]
     C --> D[3. Ejecutar<br/>Playwright + reporter JSON]
     D --> E{¿Fallos?}
     E -->|error del test| F[Corregir<br/>Claude · write_test]
@@ -40,7 +40,7 @@ flowchart LR
 
 **Prioridad de locators: `data-test` > `id` > rol + nombre > placeholder.** Es el orden de estabilidad habitual en QA: los atributos de test no cambian con el diseño, los textos sí.
 
-**Salida estructurada con tool use + zod.** En lugar de pedir "devuelve el código en un bloque \`\`\`ts", cada llamada obliga a Claude a usar una herramienta con un esquema (`write_test`, `write_bug_report`). El mismo esquema zod genera el JSON Schema para la API y valida la respuesta. Si no cumple, falla con un error claro.
+**Salida estructurada (structured outputs) + zod.** En lugar de pedir "devuelve el código en un bloque \`\`\`ts", cada llamada pasa un JSON Schema en `output_config.format` (`write_test`, `write_bug_report`) y la API devuelve JSON con esa forma. El mismo esquema zod genera el JSON Schema (sin las restricciones que la API no admite) y valida la respuesta. Primero se usó tool use con `tool_choice` forzado, pero los modelos actuales no lo admiten; el cambio solo afectó a `src/agent/llm.ts` gracias a la interfaz `LlmClient`.
 
 **Autocorrección solo para errores del test.** Si un test falla porque el locator no existe o el código no compila, se le devuelve el error a Claude (máximo `STORYTEST_MAX_FIXES` rondas). Si falla una comprobación (`expect`), no se "arregla": es un posible bug y se redacta un bug report. El prompt de corrección prohíbe cambiar lo que se comprueba para hacer pasar el test.
 
