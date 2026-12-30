@@ -71,13 +71,33 @@ Swag Labs has a test user, `problem_user`, with intentional bugs. Running
 npm run storytest -- run -u https://www.saucedemo.com -s examples/stories/saucedemo-problem-user.md
 ```
 
-<!-- EXAMPLE_OUTPUT -->
+Real output (run of 2026-12-30):
 
-In a real run ([benchmark](docs/BENCHMARK.md)), the first attempt failed because of the test itself: `getByText("Sauce Labs Bolt T-Shirt")` matched two elements (*strict mode violation*). StoryTest classified it as a test error, Claude fixed it with `locator('[data-test="inventory-item"]').filter({ hasText })`, and the second attempt found the **3 real bugs**, with one bug report each and no false positives:
+```
+▶ Exploring https://www.saucedemo.com...
+  3 elements found
+▶ Generating test with claude-sonnet-5-5...
+▶ Running tests (attempt 1/3)...
+▶ Writing 3 bug report(s) from the screenshot...
+
+  ✖ adding Sauce Labs Bolt T-Shirt to the cart shows 1 on the cart icon [app bug] (5822 ms)
+  ✖ sorting by Price (low to high) shows Sauce Labs Onesie at $7.99 first [app bug] (5547 ms)
+  ✖ Sauce Labs Backpack and Sauce Labs Bike Light display different images [app bug] (610 ms)
+
+0/3 tests passed
+3 bug report(s) generated
+Tokens: 10619 input / 3123 output (~$0.0525)
+Report: runs/2026-12-30T14-16-25-784Z/report.md
+        runs/2026-12-30T14-16-25-784Z/report.html
+```
+
+It found the **3 real bugs**, with one bug report each and no false positives:
 
 1. "Add to cart" on the Bolt T-Shirt does not add it (the cart badge never appears).
 2. Sorting by "Price (low to high)" does not reorder the catalog.
 3. Every product shows the same placeholder image (`sl-404`).
+
+Self-correction in action: in an earlier run ([benchmark](docs/BENCHMARK.md)) the first attempt failed because of the test itself: `getByText("Sauce Labs Bolt T-Shirt")` matched two elements (*strict mode violation*). StoryTest classified it as a test error, Claude fixed it with `locator('[data-test="inventory-item"]').filter({ hasText })`, and the second attempt found the same 3 bugs.
 
 ### Commands
 

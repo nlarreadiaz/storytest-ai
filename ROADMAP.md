@@ -28,8 +28,8 @@
 - ✅ `docs/ARCHITECTURE.md` with diagram, decisions and limitations
 - ✅ English by default, Spanish optional (`STORYTEST_LANG`), English README + `README.es.md`
 - ✅ Quiet Playwright output by default (`STORYTEST_VERBOSE=1` to see it)
-- ⏳ Final GIF in English
-- ⏳ `v1.0.0` release
+- ✅ Final GIF in English
+- ✅ `v1.0.0` release
 
 ## Ideas for later
 
