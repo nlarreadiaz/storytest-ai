@@ -1,22 +1,26 @@
-# Ejecuta StoryTest AI desde GitHub: pestaña Actions -> "StoryTest" -> Run workflow.
-# Necesita el secreto ANTHROPIC_API_KEY (Settings -> Secrets and variables -> Actions).
+# Runs StoryTest AI from GitHub: Actions tab -> "StoryTest" -> Run workflow.
+# Needs the ANTHROPIC_API_KEY secret (Settings -> Secrets and variables -> Actions).
 name: StoryTest
 
 on:
   workflow_dispatch:
     inputs:
       url:
-        description: "URL a probar"
+        description: "URL to test"
         required: true
         default: "https://www.saucedemo.com"
       story:
-        description: "Ruta de la historia de usuario"
+        description: "Path to the user story"
         required: true
         default: "examples/stories/saucedemo-login.md"
       max_fixes:
-        description: "Rondas máximas de autocorrección"
+        description: "Maximum self-correction rounds"
         required: false
         default: "2"
+      lang:
+        description: "Output language (en or es)"
+        required: false
+        default: "en"
 
 jobs:
   storytest:
@@ -30,7 +34,7 @@ jobs:
       - run: npm ci
       - run: npx playwright install --with-deps chromium
 
-      - name: Ejecutar StoryTest
+      - name: Run StoryTest
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
         run: >
@@ -38,12 +42,13 @@ jobs:
           --url "${{ inputs.url }}"
           --story "${{ inputs.story }}"
           --max-fixes "${{ inputs.max_fixes }}"
+          --lang "${{ inputs.lang }}"
 
-      - name: Resumen en la página del workflow
+      - name: Summary on the workflow page
         if: always()
         run: cat runs/*/report.md >> "$GITHUB_STEP_SUMMARY" || true
 
-      - name: Subir informe, tests generados y capturas
+      - name: Upload report, generated tests and screenshots
         if: always()
         uses: actions/upload-artifact@v4
         with:
