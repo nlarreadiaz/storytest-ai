@@ -107,6 +107,40 @@ El pipeline completo se prueba con un LLM falso (`FakeLlm`) y un ejecutor falso:
 
 TypeScript · Node 22 · Playwright · API de Claude (tool use + visión) · Zod · Commander · Vitest · Docker · GitHub Actions
 
+## Qué aprendí
+
+- **De Selenium a Playwright.** Venía de Selenium y Cypress. Los conceptos son los mismos
+  (`findElements` → `locator().all()`, `isDisplayed` → `isVisible`), pero las esperas
+  automáticas de Playwright eliminan casi todos los `sleep`. También aprendí por qué
+  Playwright desaconseja `networkidle`.
+
+- **La accesibilidad importa para testear.** Los campos de contraseña no tienen rol ARIA,
+  así que `getByRole` nunca los encuentra. Un `<input type="submit">` guarda su texto en
+  `value` y no en `innerText`, y muchos inputs tienen el nombre en un `<label>` aparte.
+  Lo descubrí porque el explorador devolvía nombres vacíos.
+
+- **A la IA hay que darle contexto cerrado.** Si le pasas a Claude solo una lista de
+  locators válidos en vez del HTML entero, se inventa muchos menos selectores y gasta
+  menos tokens.
+
+- **Respuestas estructuradas en vez de texto libre.** Pasé de buscar el código en un
+  bloque de markdown a usar tool use con un esquema de zod. Así la respuesta se valida
+  igual que cualquier otra entrada.
+
+- **Cómo testear código que llama a una IA.** Con inyección de dependencias y un LLM
+  falso pruebo el flujo completo (generar → fallar → corregir → bug report) sin gastar
+  API y en milisegundos.
+
+- **No todo fallo es un bug.** La parte más difícil fue distinguir si un test falla porque
+  está mal escrito o porque la app no cumple la historia. Mi solución es una heurística
+  y tiene límites, que están documentados en `docs/ARCHITECTURE.md`.
+
+- **Medir el coste.** Cada ejecución registra tokens y coste (~2–5 céntimos). Saber
+  cuánto cuesta algo cambia cómo lo diseñas.
+
+> Desarrollado usando Claude como pair programmer: yo definí el proyecto, implementé
+> la exploración de la página y revisé, probé y depuré el resto.
+
 ## Autor
 
 Néstor Larrea Díaz · [github.com/nlarreadiaz](https://github.com/nlarreadiaz)
