@@ -20,9 +20,9 @@ URL + historia ─▶ Explorar ─▶ Generar test ─▶ Ejecutar ─┬─▶ 
 - **Salida estructurada:** Claude responde con JSON que sigue un esquema (structured outputs) y se valida con zod; nada de buscar código en texto libre.
 - **Autocorrección:** si el test falla por culpa del propio test (locator inexistente, no compila...), se le devuelve el error a Claude, hasta 2 veces.
 - **Bug reports con visión:** si el test es válido y la app no cumple la historia, Claude redacta un bug report (pasos, esperado/obtenido, severidad) mirando la captura. Opcionalmente lo publica como issue de GitHub.
-- **Coste medido:** cada informe indica los tokens usados y el coste estimado (~2–5 céntimos por ejecución).
+- **Coste medido:** cada informe indica los tokens usados y el coste estimado: ~1,5 céntimos si todo pasa y ~8 con autocorrección y bug reports. Ver [docs/BENCHMARK.md](docs/BENCHMARK.md).
 
-Más detalle en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+Más detalle en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) y resultados reales en [docs/BENCHMARK.md](docs/BENCHMARK.md).
 
 ## Instalación
 
@@ -137,8 +137,9 @@ TypeScript · Node 22 · Playwright · API de Claude (structured outputs + visi�
   está mal escrito o porque la app no cumple la historia. Mi solución es una heurística
   y tiene límites, que están documentados en `docs/ARCHITECTURE.md`.
 
-- **Medir el coste.** Cada ejecución registra tokens y coste (~2–5 céntimos). Saber
-  cuánto cuesta algo cambia cómo lo diseñas.
+- **Medir el coste.** Cada ejecución registra tokens y coste: ~1,5 céntimos si todo pasa,
+  ~8 si hay bug reports, porque cada captura añade unos 4.000 tokens. Saber cuánto
+  cuesta algo cambia cómo lo diseñas.
 
 > Desarrollado usando Claude como pair programmer: yo definí el proyecto, implementé
 > la exploración de la página y revisé, probé y depuré el resto.

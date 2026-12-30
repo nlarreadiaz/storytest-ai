@@ -27,11 +27,12 @@
 
 - ✅ Workflow de GitHub Actions `StoryTest` (manual, con URL e historia)
 - ✅ `docs/ARCHITECTURE.md` con diagrama, decisiones y límites
-- ⏳ **Probar con la API real** (pendiente de saldo): `run` con las 3 historias de `examples/stories/`
-- ⏳ **Benchmark:** tabla con % de tests válidos a la primera vs. con autocorrección y coste medio, en `docs/BENCHMARK.md`
+- ✅ **Probado con la API real:** 4 historias, incluida una con bugs reales (`problem_user`)
+- ✅ **Benchmark** en `docs/BENCHMARK.md`
 - ⏳ **GIF** de 30–60 s en el README
-- ⏳ Releases `v0.1.0` y `v0.2.0` en GitHub
-- ⏳ Sección "Qué aprendí" en el README
+- ✅ Release `v0.2.0` en GitHub (la `v1.0.0` cuando estén el README en inglés y el GIF)
+- ✅ Sección "Qué aprendí" en el README
+- ⏳ README en inglés con ejemplo real y limitaciones
 
 ## Preguntas de entrevista que este proyecto te prepara para responder
 
