@@ -1,51 +1,112 @@
 # StoryTest AI 🧪🤖
 
-> Agente de QA con IA: le das una **URL** y una **historia de usuario**, y genera tests de **Playwright** con **Claude**, los ejecuta y te entrega un informe.
+> Agente de QA con IA: le das una **URL** y una **historia de usuario**, y genera tests de **Playwright** con **Claude**, los ejecuta, **corrige sus propios errores** y, si encuentra un bug en la app, **redacta el bug report a partir de la captura**.
 
 ![CI](https://github.com/nlarreadiaz/storytest-ai/actions/workflows/ci.yml/badge.svg)
 
-**Estado:** 🚧 en desarrollo. Ver [ROADMAP.md](ROADMAP.md).
+<!-- TODO: GIF de `npm run storytest -- run ...` aquí -->
 
-## Cómo funciona
+## Qué hace
 
 ```
-URL + historia ──▶ 1. Explorar página ──▶ 2. Generar test ──▶ 3. Ejecutar ──▶ 4. Informe
-                    (Playwright:           (Claude API)        (Playwright      (Markdown;
-                     elementos                                  reporter JSON)   bug report si falla)
-                     interactivos)
+URL + historia ─▶ Explorar ─▶ Generar test ─▶ Ejecutar ─┬─▶ ¿error del test? ─▶ Corregir ─┐
+                 (Playwright)   (Claude)     (Playwright) │                                 │
+                                                         │◀────────────── máx. N ──────────┘
+                                                         ├─▶ ¿bug de la app? ─▶ Bug report con la captura (Claude)
+                                                         └─▶ Informe .md / .html / .json
 ```
 
-| Módulo | Archivo | Estado |
-|---|---|---|
-| Explorador de página | `src/agent/explorer.ts` | ⏳ |
-| Generador de tests | `src/agent/generator.ts` | ⏳ |
-| Ejecutor | `src/runner/runner.ts` | ⏳ |
-| Informe | `src/report/report.ts` | ✅ básico |
+- **Locators fiables:** el explorador detecta los elementos interactivos y elige el locator más estable (`data-test` > `id` > rol + nombre > placeholder). Claude solo puede usar esos.
+- **Salida estructurada:** Claude responde mediante tool use con un esquema validado con zod, nada de buscar código en texto libre.
+- **Autocorrección:** si el test falla por culpa del propio test (locator inexistente, no compila...), se le devuelve el error a Claude, hasta 2 veces.
+- **Bug reports con visión:** si el test es válido y la app no cumple la historia, Claude redacta un bug report (pasos, esperado/obtenido, severidad) mirando la captura. Opcionalmente lo publica como issue de GitHub.
+- **Coste medido:** cada informe indica los tokens usados y el coste estimado (~2–5 céntimos por ejecución).
 
-## Uso
+Más detalle en [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md).
+
+## Instalación
 
 ```bash
 npm install
 npm run browsers              # instala Chromium para Playwright
 cp .env.example .env          # y pon tu ANTHROPIC_API_KEY
+```
 
-npm run dev -- run \
+## Uso
+
+```bash
+npm run storytest -- run \
   --url https://www.saucedemo.com \
   --story examples/stories/saucedemo-login.md
 ```
 
+Cada ejecución se guarda en `runs/<fecha>/`:
+
+```
+runs/2026-12-30T12-00-00-000Z/
+  attempt-1/          test generado, resultados y capturas del primer intento
+  attempt-2/          ...si hubo autocorrección
+  report.md           informe legible
+  report.html         el mismo informe con las capturas, para abrir en el navegador
+  report.json         datos crudos
+```
+
+### Comandos
+
+| Comando | Qué hace | ¿Usa la API? |
+|---|---|---|
+| `run -u <url> -s <historia.md>` | Pipeline completo | Sí |
+| `run ... --create-issue owner/repo` | Además crea un issue por cada bug (requiere `gh auth login`) | Sí |
+| `run ... --max-fixes 0` | Sin autocorrección | Sí |
+| `generate -u <url> -s <historia.md>` | Explora y genera el test, sin ejecutarlo | Sí |
+| `explore -u <url>` | Lista los elementos interactivos y su locator | No |
+| `exec -f <archivo.spec.ts>` | Ejecuta un test existente y crea el informe | No |
+
+El comando termina con código 1 si algún test falla, así se puede usar en CI.
+
+```bash
+# Probar el ejecutor gratis (el tercer test falla a propósito)
+npm run storytest -- exec -f examples/specs/saucedemo-login.spec.ts -u https://www.saucedemo.com
+```
+
+### Con Docker
+
+El código que genera la IA se ejecuta aislado dentro de la imagen oficial de Playwright:
+
+```bash
+npm run docker:build
+docker run --rm --env-file .env -v "$(pwd)/runs:/app/runs" storytest-ai \
+  run -u https://www.saucedemo.com -s examples/stories/saucedemo-login.md
+```
+
+### Desde GitHub Actions
+
+El workflow **StoryTest** (`.github/workflows/storytest.yml`) se lanza a mano desde la pestaña *Actions* con una URL y una historia. Sube el informe como artefacto y lo muestra en el resumen. Necesita el secreto `ANTHROPIC_API_KEY`.
+
 ## Desarrollo
 
 ```bash
-npm test          # tests unitarios (Vitest)
+npm test          # tests unitarios (Vitest), sin navegador ni API
 npm run typecheck # comprobación de tipos
 npm run build     # compila a dist/
 ```
 
+El pipeline completo se prueba con un LLM falso (`FakeLlm`) y un ejecutor falso: ver `tests/unit/pipeline.test.ts`.
+
+## Configuración (`.env`)
+
+| Variable | Por defecto | Para qué |
+|---|---|---|
+| `ANTHROPIC_API_KEY` | — | Clave de la API de Claude |
+| `STORYTEST_MODEL` | `claude-sonnet-5-5` | Modelo |
+| `STORYTEST_RUNS_DIR` | `runs` | Dónde guardar las ejecuciones |
+| `STORYTEST_TIMEOUT_MS` | `30000` | Timeout por test |
+| `STORYTEST_MAX_FIXES` | `2` | Rondas máximas de autocorrección |
+
 ## Stack
 
-TypeScript · Node 22 · Playwright · API de Claude (`@anthropic-ai/sdk`) · Zod · Commander · Vitest · GitHub Actions
+TypeScript · Node 22 · Playwright · API de Claude (tool use + visión) · Zod · Commander · Vitest · Docker · GitHub Actions
 
 ## Autor
 
-Néstor Larrea Díaz — [github.com/nlarreadiaz](https://github.com/nlarreadiaz)
+Néstor Larrea Díaz · [github.com/nlarreadiaz](https://github.com/nlarreadiaz)

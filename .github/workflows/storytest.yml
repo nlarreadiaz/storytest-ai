@@ -1,0 +1,51 @@
+# Ejecuta StoryTest AI desde GitHub: pestaña Actions -> "StoryTest" -> Run workflow.
+# Necesita el secreto ANTHROPIC_API_KEY (Settings -> Secrets and variables -> Actions).
+name: StoryTest
+
+on:
+  workflow_dispatch:
+    inputs:
+      url:
+        description: "URL a probar"
+        required: true
+        default: "https://www.saucedemo.com"
+      story:
+        description: "Ruta de la historia de usuario"
+        required: true
+        default: "examples/stories/saucedemo-login.md"
+      max_fixes:
+        description: "Rondas máximas de autocorrección"
+        required: false
+        default: "2"
+
+jobs:
+  storytest:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm ci
+      - run: npx playwright install --with-deps chromium
+
+      - name: Ejecutar StoryTest
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+        run: >
+          npx tsx src/cli.ts run
+          --url "${{ inputs.url }}"
+          --story "${{ inputs.story }}"
+          --max-fixes "${{ inputs.max_fixes }}"
+
+      - name: Resumen en la página del workflow
+        if: always()
+        run: cat runs/*/report.md >> "$GITHUB_STEP_SUMMARY" || true
+
+      - name: Subir informe, tests generados y capturas
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: storytest-runs
+          path: runs/

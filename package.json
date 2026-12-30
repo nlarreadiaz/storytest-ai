@@ -1,6 +1,6 @@
 {
   "name": "storytest-ai",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Agente de QA con IA: recibe una URL y una historia de usuario, genera tests de Playwright con Claude, los ejecuta y entrega un informe.",
   "type": "module",
   "bin": {
@@ -13,7 +13,9 @@
     "test": "vitest run",
     "test:watch": "vitest",
     "lint": "tsc -p tsconfig.json --noEmit",
-    "browsers": "playwright install chromium"
+    "browsers": "playwright install chromium",
+    "storytest": "tsx src/cli.ts",
+    "docker:build": "docker build -t storytest-ai ."
   },
   "keywords": [
     "qa",

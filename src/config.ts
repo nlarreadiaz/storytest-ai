@@ -1,28 +1,41 @@
 import "dotenv/config";
 import { z } from "zod";
 
-const ConfigSchema = z.object({
+const RunnerSchema = z.object({
+  STORYTEST_RUNS_DIR: z.string().default("runs"),
+  STORYTEST_TIMEOUT_MS: z.coerce.number().int().positive().default(30_000),
+  STORYTEST_MAX_FIXES: z.coerce.number().int().min(0).max(5).default(2),
+});
+
+const ConfigSchema = RunnerSchema.extend({
   ANTHROPIC_API_KEY: z
     .string({ error: "Falta ANTHROPIC_API_KEY en .env" })
     .min(1, "Falta ANTHROPIC_API_KEY en .env"),
   STORYTEST_MODEL: z.string().default("claude-sonnet-5-5"),
-  STORYTEST_RUNS_DIR: z.string().default("runs"),
-  STORYTEST_TIMEOUT_MS: z.coerce.number().int().positive().default(30_000),
 });
 
-export type Config = {
-  apiKey: string;
-  model: string;
+/** Ajustes para ejecutar tests (no necesitan la API). */
+export type RunnerConfig = {
   runsDir: string;
   timeoutMs: number;
+  /** Máximo de rondas de autocorrección. */
+  maxFixes: number;
 };
 
-/** Lee y valida la configuración. Falla pronto y con un mensaje claro. */
+export type Config = RunnerConfig & {
+  apiKey: string;
+  model: string;
+};
+
+function formatIssues(error: z.ZodError): string {
+  return error.issues.map((i) => `  - ${i.message}`).join("\n");
+}
+
+/** Configuración completa (con API key). Falla pronto y con un mensaje claro. */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const parsed = ConfigSchema.safeParse(env);
   if (!parsed.success) {
-    const issues = parsed.error.issues.map((i) => `  - ${i.message}`).join("\n");
-    throw new Error(`Configuración no válida:\n${issues}`);
+    throw new Error(`Configuración no válida:\n${formatIssues(parsed.error)}`);
   }
   const c = parsed.data;
   return {
@@ -30,5 +43,20 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     model: c.STORYTEST_MODEL,
     runsDir: c.STORYTEST_RUNS_DIR,
     timeoutMs: c.STORYTEST_TIMEOUT_MS,
+    maxFixes: c.STORYTEST_MAX_FIXES,
+  };
+}
+
+/** Configuración para comandos que no llaman a Claude (exec). */
+export function loadRunnerConfig(env: NodeJS.ProcessEnv = process.env): RunnerConfig {
+  const parsed = RunnerSchema.safeParse(env);
+  if (!parsed.success) {
+    throw new Error(`Configuración no válida:\n${formatIssues(parsed.error)}`);
+  }
+  const c = parsed.data;
+  return {
+    runsDir: c.STORYTEST_RUNS_DIR,
+    timeoutMs: c.STORYTEST_TIMEOUT_MS,
+    maxFixes: c.STORYTEST_MAX_FIXES,
   };
 }

@@ -75,3 +75,65 @@ describe("loadConfig", () => {
     expect(c.runsDir).toBe("runs");
   });
 });
+
+import { parsePlaywrightJson, stripAnsi } from "../../src/runner/runner.js";
+import { estimateCostUsd } from "../../src/report/report.js";
+
+describe("parsePlaywrightJson", () => {
+  it("recorre suites anidadas y mapea estado, duración, error y captura", () => {
+    const results = parsePlaywrightJson({
+      suites: [
+        {
+          specs: [
+            { title: "login ok", tests: [{ results: [{ status: "passed", duration: 120 }] }] },
+          ],
+          suites: [
+            {
+              specs: [
+                {
+                  title: "login ko",
+                  tests: [
+                    {
+                      results: [
+                        {
+                          status: "failed",
+                          duration: 300,
+                          error: { message: "\u001b[31mTimeout\u001b[39m" },
+                          attachments: [{ name: "screenshot", path: "/tmp/shot.png" }],
+                        },
+                      ],
+                    },
+                  ],
+                },
+              ],
+            },
+          ],
+        },
+      ],
+    });
+    expect(results).toEqual([
+      { title: "login ok", status: "passed", durationMs: 120, error: undefined, screenshotPath: undefined },
+      { title: "login ko", status: "failed", durationMs: 300, error: "Timeout", screenshotPath: "/tmp/shot.png" },
+    ]);
+  });
+
+  it("convierte un error global (test que no compila) en un fallo", () => {
+    const results = parsePlaywrightJson({ suites: [], errors: [{ message: "SyntaxError" }] });
+    expect(results).toHaveLength(1);
+    expect(results[0].status).toBe("failed");
+    expect(results[0].error).toContain("SyntaxError");
+  });
+});
+
+describe("stripAnsi", () => {
+  it("quita los códigos de color", () => {
+    expect(stripAnsi("\u001b[32mok\u001b[39m")).toBe("ok");
+  });
+});
+
+describe("estimateCostUsd", () => {
+  it("calcula el coste con los precios de Sonnet 5.5", () => {
+    // 1.000 tokens de entrada (0,002 $) + 1.000 de salida (0,01 $)
+    expect(estimateCostUsd({ inputTokens: 1000, outputTokens: 1000 })).toBeCloseTo(0.012);
+  });
+});
