@@ -5,6 +5,7 @@ const RunnerSchema = z.object({
   STORYTEST_RUNS_DIR: z.string().default("runs"),
   STORYTEST_TIMEOUT_MS: z.coerce.number().int().positive().default(30_000),
   STORYTEST_MAX_FIXES: z.coerce.number().int().min(0).max(5).default(2),
+  STORYTEST_VERBOSE: z.string().optional(),
 });
 
 const ConfigSchema = RunnerSchema.extend({
@@ -20,12 +21,16 @@ export type RunnerConfig = {
   timeoutMs: number;
   /** Máximo de rondas de autocorrección. */
   maxFixes: number;
+  /** Mostrar la salida completa de Playwright en la terminal. */
+  verbose?: boolean;
 };
 
 export type Config = RunnerConfig & {
   apiKey: string;
   model: string;
 };
+
+const isTrue = (v: string | undefined) => v === "1" || v?.toLowerCase() === "true";
 
 function formatIssues(error: z.ZodError): string {
   return error.issues.map((i) => `  - ${i.message}`).join("\n");
@@ -44,6 +49,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     runsDir: c.STORYTEST_RUNS_DIR,
     timeoutMs: c.STORYTEST_TIMEOUT_MS,
     maxFixes: c.STORYTEST_MAX_FIXES,
+    verbose: isTrue(c.STORYTEST_VERBOSE),
   };
 }
 
@@ -58,5 +64,6 @@ export function loadRunnerConfig(env: NodeJS.ProcessEnv = process.env): RunnerCo
     runsDir: c.STORYTEST_RUNS_DIR,
     timeoutMs: c.STORYTEST_TIMEOUT_MS,
     maxFixes: c.STORYTEST_MAX_FIXES,
+    verbose: isTrue(c.STORYTEST_VERBOSE),
   };
 }

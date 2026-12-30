@@ -102,6 +102,7 @@ El pipeline completo se prueba con un LLM falso (`FakeLlm`) y un ejecutor falso:
 | `STORYTEST_RUNS_DIR` | `runs` | Dónde guardar las ejecuciones |
 | `STORYTEST_TIMEOUT_MS` | `30000` | Timeout por test |
 | `STORYTEST_MAX_FIXES` | `2` | Rondas máximas de autocorrección |
+| `STORYTEST_VERBOSE` | `0` | `1` para ver la salida completa de Playwright |
 
 ## Stack
 

@@ -31,14 +31,15 @@ export async function runGeneratedTest(
   const resultsPath = path.join(runDir, "results.json");
   await writeFile(configPath, buildPlaywrightConfig(config.timeoutMs), "utf8");
 
-  await runPlaywright(configPath);
+  const { output } = await runPlaywright(configPath, config.verbose ?? false);
 
   let raw: string;
   try {
     raw = await readFile(resultsPath, "utf8");
   } catch {
     throw new Error(
-      `Playwright no generó ${resultsPath}. Probablemente el test generado no compila.`,
+      `Playwright no generó ${resultsPath}. Probablemente el test generado no compila.\n` +
+        output.slice(-2000),
     );
   }
   return parsePlaywrightJson(JSON.parse(raw));
@@ -75,14 +76,23 @@ export function buildPlaywrightConfig(timeoutMs: number): string {
  * Si hay tests que fallan, Playwright sale con código 1: eso NO es un error
  * nuestro, es justo lo que queremos detectar. Por eso no rechazamos la promesa
  * por el código de salida; solo si el proceso no se puede lanzar.
+ *
+ * Por defecto la salida de Playwright se captura y no se muestra (los errores
+ * ya van al informe). Con STORYTEST_VERBOSE=1 se ve en la terminal.
  */
-function runPlaywright(configPath: string): Promise<number> {
+function runPlaywright(
+  configPath: string,
+  verbose: boolean,
+): Promise<{ code: number; output: string }> {
   return new Promise((resolve, reject) => {
     const child = spawn("npx", ["playwright", "test", "--config", configPath], {
-      stdio: ["ignore", "inherit", "inherit"],
+      stdio: verbose ? ["ignore", "inherit", "inherit"] : ["ignore", "pipe", "pipe"],
     });
+    let output = "";
+    child.stdout?.on("data", (d) => (output += d));
+    child.stderr?.on("data", (d) => (output += d));
     child.on("error", reject);
-    child.on("close", (code) => resolve(code ?? 1));
+    child.on("close", (code) => resolve({ code: code ?? 1, output }));
   });
 }
 
